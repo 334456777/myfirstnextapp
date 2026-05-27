@@ -793,6 +793,28 @@
     }
 
     /**
+     * Validate a fetch Response and parse it as a well-formed statement.
+     * Throws on HTTP error, JSON parse failure, or shape mismatch. Callers
+     * remain responsible for branding the error (save vs load) in their catch.
+     * @param {Response} res
+     * @param {string} action human label for the HTTP error, e.g. "Save"
+     * @returns {Promise<{meta: object, transactions: Array, updatedAt?: string}>}
+     */
+    async function parseStatementResponse(res, action) {
+      if (!res.ok) throw new Error(`${action} failed with status ${res.status}`);
+      let body;
+      try {
+        body = await res.json();
+      } catch {
+        throw new Error(`${action} failed: invalid JSON response`);
+      }
+      if (!body || typeof body !== 'object' || !body.meta || !Array.isArray(body.transactions)) {
+        throw new Error(`${action} failed: malformed statement response`);
+      }
+      return body;
+    }
+
+    /**
      * Persist the current statement to the server via PUT.
      * On success: swap to READ ONLY with "Saved …" status.
      * On failure: stay in EDITING with the error message.
@@ -820,8 +842,7 @@
           headers: { 'Content-Type': 'application/json' },
           body:    JSON.stringify(payload),
         });
-        if (!res.ok) throw new Error(`Save failed with status ${res.status}`);
-        statement = await res.json();
+        statement = await parseStatementResponse(res, 'Save');
         saveState = 'saved';
         isEditing = false;
         renderPage();
@@ -842,8 +863,7 @@
     async function init() {
       try {
         const res = await fetch('/api/monthly-statement');
-        if (!res.ok) throw new Error(`Load failed with status ${res.status}`);
-        statement = await res.json();
+        statement = await parseStatementResponse(res, 'Load');
       } catch (err) {
         console.error('Failed to load statement:', err);
         statement = {
