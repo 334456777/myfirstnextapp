@@ -98,6 +98,26 @@ function normalize(input) {
     };
 }
 
+// ── Month metadata (pre-rendered into HTML to avoid client-side FOUC) ───────
+
+/**
+ * Compute the current month's period labels for server-side injection.
+ * Mirrors the client `month` IIFE's en-US formatting.
+ * @returns {{periodStart:string, periodEnd:string, daysCount:number, monthName:string}}
+ */
+function getMonthMeta() {
+    const now = new Date();
+    const first = new Date(now.getFullYear(), now.getMonth(), 1);
+    const last = new Date(now.getFullYear(), now.getMonth() + 1, 0);
+    const fmt = (d) => d.toLocaleDateString('en-US', { month: 'long', day: 'numeric', year: 'numeric' });
+    return {
+        periodStart: fmt(first),
+        periodEnd: fmt(last),
+        daysCount: last.getDate(),
+        monthName: first.toLocaleDateString('en-US', { month: 'long', year: 'numeric' }).toUpperCase(),
+    };
+}
+
 // ── Middleware ───────────────────────────────────────────────────────────────
 
 app.use(express.json({ limit: '1mb' }));
@@ -173,9 +193,17 @@ app.get('*', async (_req, res) => {
     try {
         const html = await fs.readFile(indexPath, 'utf-8');
         const data  = await readStatement();
+        const month = getMonthMeta();
         // Inject server-side data so the first paint needs zero API round-trips.
         // The JSON is safe — normalize() already sanitises all user-origin fields.
-        const injected = html.replace('__DATA_PLACEHOLDER__', JSON.stringify(data));
+        // Month placeholders are replaced BEFORE the data JSON, so a transaction
+        // desc that happens to contain "__MONTH_NAME__" etc. won't be substituted.
+        const injected = html
+            .replace('__PERIOD_START__', month.periodStart)
+            .replace('__PERIOD_END__', month.periodEnd)
+            .replace('__DAYS_COUNT__', String(month.daysCount))
+            .replace('__MONTH_NAME__', month.monthName)
+            .replace('__DATA_PLACEHOLDER__', JSON.stringify(data));
         res.send(injected);
     } catch (err) {
         console.error('Error serving index:', err);
