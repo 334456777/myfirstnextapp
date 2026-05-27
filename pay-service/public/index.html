@@ -139,6 +139,11 @@
       outline-offset: 1px;
     }
 
+    /* Decimal input flagged invalid (non-digit chars typed). */
+    .cell-input[aria-invalid="true"] {
+      background: #fee2e2;
+    }
+
     .cell-text { display: block; }
     .tabular   { font-variant-numeric: tabular-nums; }
 
@@ -469,6 +474,25 @@
      */
     const markDirty = () => { saveState = 'idle'; };
 
+    /**
+     * Apply aria-invalid + tooltip when a decimal input received non-numeric
+     * characters that cleanDecimalInput() silently removed. Clears the flag
+     * once the user types a valid value.
+     * @param {HTMLInputElement} el
+     * @param {string} raw raw value before cleaning
+     * @param {string} clean cleaned value
+     * @returns {void}
+     */
+    const flagInvalidDecimal = (el, raw, clean) => {
+      if (raw !== clean) {
+        el.setAttribute('aria-invalid', 'true');
+        el.title = 'Only digits and a decimal point are allowed';
+      } else {
+        el.removeAttribute('aria-invalid');
+        el.removeAttribute('title');
+      }
+    };
+
     // ── Derived values (read from state) ──────────────────────────────────
 
     /** @returns {number} Sum of all transaction amounts (NaN-safe). */
@@ -726,7 +750,9 @@
 
       bindEvent('inp-balance', 'input', (e) => {
         if (!statement) return;
-        const clean = cleanDecimalInput(e.target.value);
+        const raw   = e.target.value;
+        const clean = cleanDecimalInput(raw);
+        flagInvalidDecimal(e.target, raw, clean);
         statement.meta.beginningBalance = clean === '' ? 0 : Number(clean);
         markDirty();
         e.target.style.width = `${Math.max((clean || '0').length, 1)}ch`;
@@ -747,7 +773,9 @@
         if (field === 'desc') {
           tx.desc = el.value;
         } else if (field === 'amount') {
-          const clean = cleanDecimalInput(el.value);
+          const raw   = el.value;
+          const clean = cleanDecimalInput(raw);
+          flagInvalidDecimal(el, raw, clean);
           tx.amount = clean === '' ? '' : Number(clean);
           updateDerived();
         }
