@@ -55,6 +55,24 @@
       text-align: right;
     }
 
+    .status.is-error {
+      color: #b91c1c;
+      font-weight: 600;
+    }
+
+    /* Screen-reader-only utility for a11y labels */
+    .sr-only {
+      position: absolute;
+      width: 1px;
+      height: 1px;
+      padding: 0;
+      margin: -1px;
+      overflow: hidden;
+      clip: rect(0, 0, 0, 0);
+      white-space: nowrap;
+      border: 0;
+    }
+
     .mode-button {
       display: inline-flex;
       align-items: center;
@@ -86,7 +104,7 @@
     .meta {
       margin-bottom: 22px;
       text-align: right;
-      font-size: 10px;
+      font-size: 12px;
     }
 
     .meta-line {
@@ -219,11 +237,13 @@
     }
 
     /* Total row */
-    .total-row td {
+    .total-row td,
+    .total-row th {
       border-top: 1.5px solid #000;
       border-bottom: 1.5px solid #000;
       font-weight: 700;
       padding: 7px 6px;
+      text-align: left;
     }
 
     .total-row td:nth-child(2) { text-align: right; }
@@ -254,15 +274,15 @@
 
     .allowance-math {
       margin-top: 8px;
-      color: #888;
-      font-size: 10px;
+      color: #666;
+      font-size: 11px;
     }
 
     /* ── Footer ──────────────────────────────────────────────────────────── */
     .footer {
       border-top: 1px solid #ccc;
-      color: #777;
-      font-size: 9px;
+      color: #666;
+      font-size: 11px;
       margin-top: 30px;
       padding-top: 8px;
     }
@@ -385,6 +405,16 @@
     /** Format an integer as ¥1,234 */
     const currency = (v) => '¥' + Math.trunc(Number(v) || 0).toLocaleString('en-US');
 
+    /** Strip everything except digits and a dot. Used by all decimal inputs. */
+    const cleanDecimalInput = (value) => value.replace(/[^\d.]/g, '');
+
+    /** Width (in px) reserved for the per-row delete column. 0 in read-only. */
+    const delColWidth = () => (isEditing ? 28 : 0);
+
+    /** Attach an event listener to an element by id, no-op if not found. */
+    const bindEvent = (id, event, handler) =>
+      document.getElementById(id)?.addEventListener(event, handler);
+
     // ── Derived values (read from state) ──────────────────────────────────
 
     const total         = () => (statement?.transactions ?? []).reduce((s, t) => s + (Number(t.amount) || 0), 0);
@@ -416,7 +446,6 @@
       const txs      = statement?.transactions ?? [];
       const iw       = amountInputWidth();
       const dw       = amountDisplayWidth();
-      const delColW  = isEditing ? 28 : 0;
       const ttl      = total();
 
       const rows = txs.map(t => {
@@ -436,14 +465,14 @@
             `</span>`;
 
         const delCell = isEditing
-          ? `<button type="button" class="delete-button" data-del="${t.id}" title="Delete row">${ICON_TRASH}</button>`
+          ? `<button type="button" class="delete-button" data-del="${t.id}" aria-label="Delete row" title="Delete row">${ICON_TRASH}</button>`
           : '';
 
         return (
           `<tr class="row-group">` +
             `<td>${descCell}</td>` +
             `<td class="amount-cell tabular">${amtCell}</td>` +
-            `<td class="delete-cell no-print" style="width:${delColW}px">${delCell}</td>` +
+            `<td class="delete-cell no-print" style="width:${delColWidth()}px">${delCell}</td>` +
           `</tr>`
         );
       }).join('');
@@ -456,14 +485,18 @@
           `</tr>`
         : '';
 
-      const totalRow =
-        `<tr class="total-row">` +
-          `<td>Total Fixed Expenses</td>` +
-          `<td id="el-total" class="tabular">${currency(ttl)}</td>` +
-          `<td class="no-print" style="width:${delColW}px"></td>` +
-        `</tr>`;
+      return rows + addRowBtn;
+    }
 
-      return rows + addRowBtn + totalRow;
+    /** Build the totals row that lives in <tfoot>. */
+    function buildTotalRow() {
+      return (
+        `<tr class="total-row">` +
+          `<th scope="row">Total Fixed Expenses</th>` +
+          `<td id="el-total" class="tabular">${currency(total())}</td>` +
+          `<td class="no-print" style="width:${delColWidth()}px"></td>` +
+        `</tr>`
+      );
     }
 
     /** Full page re-render. Called on mode switch, add/delete row, save. */
@@ -472,7 +505,6 @@
       const ttl   = total();
       const net   = netAvailable();
       const daily = dailyAllow();
-      const delColW = isEditing ? 28 : 0;
 
       // Toolbar status text
       let statusText = '';
@@ -507,7 +539,7 @@
           <div class="frame">
 
             <div class="toolbar no-print">
-              <span class="status" id="el-status"
+              <span class="status${saveState === 'error' ? ' is-error' : ''}" id="el-status"
                     role="${saveState === 'error' ? 'alert' : 'status'}">${esc(statusText)}</span>
               <button type="button" id="btn-mode" class="mode-button ${modeCls}"
                       ${saveState === 'saving' ? 'disabled' : ''}>
@@ -515,7 +547,7 @@
               </button>
             </div>
 
-            <section class="statement-card" aria-label="Monthly budget statement">
+            <section class="statement-card" role="region" aria-label="Monthly budget statement">
 
               <div class="meta">
                 <div class="period-line">
@@ -533,14 +565,18 @@
               <div class="rule"></div>
 
               <table class="table">
+                <caption class="sr-only">Fixed Expenses</caption>
                 <thead>
                   <tr>
-                    <th>DESCRIPTION</th>
-                    <th class="amount-header">AMOUNT</th>
-                    <th class="no-print" style="width:${delColW}px"></th>
+                    <th scope="col">DESCRIPTION</th>
+                    <th scope="col" class="amount-header">AMOUNT</th>
+                    <th scope="col" class="no-print" style="width:${delColWidth()}px">
+                      <span class="sr-only">Actions</span>
+                    </th>
                   </tr>
                 </thead>
                 <tbody id="tbody">${buildRows()}</tbody>
+                <tfoot>${buildTotalRow()}</tfoot>
               </table>
 
               <div class="allowance-section">
@@ -584,19 +620,19 @@
     // ── Event listeners ───────────────────────────────────────────────────
 
     function attachListeners() {
-      document.getElementById('btn-mode')?.addEventListener('click', toggleMode);
-      document.getElementById('btn-add')?.addEventListener('click', addRow);
+      bindEvent('btn-mode', 'click', toggleMode);
+      bindEvent('btn-add', 'click', addRow);
 
-      document.getElementById('inp-account')?.addEventListener('input', (e) => {
+      bindEvent('inp-account', 'input', (e) => {
         if (!statement) return;
         statement.meta.accountNumber = e.target.value;
         saveState = 'idle';
         e.target.style.width = `${Math.max(e.target.value.length + 2, 3)}ch`;
       });
 
-      document.getElementById('inp-balance')?.addEventListener('input', (e) => {
+      bindEvent('inp-balance', 'input', (e) => {
         if (!statement) return;
-        const clean = e.target.value.replace(/[^\d.]/g, '');
+        const clean = cleanDecimalInput(e.target.value);
         statement.meta.beginningBalance = clean === '' ? 0 : Number(clean);
         saveState = 'idle';
         e.target.style.width = `${Math.max((clean || '0').length, 1)}ch`;
@@ -604,9 +640,7 @@
       });
 
       // Transaction rows — use event delegation to avoid per-row listeners
-      const tbody = document.getElementById('tbody');
-
-      tbody?.addEventListener('input', (e) => {
+      bindEvent('tbody', 'input', (e) => {
         const el    = e.target;
         const id    = Number(el.dataset.id);
         const field = el.dataset.field;
@@ -619,13 +653,13 @@
         if (field === 'desc') {
           tx.desc = el.value;
         } else if (field === 'amount') {
-          const clean = el.value.replace(/[^\d.]/g, '');
+          const clean = cleanDecimalInput(el.value);
           tx.amount = clean === '' ? '' : Number(clean);
           updateDerived();
         }
       });
 
-      tbody?.addEventListener('click', (e) => {
+      bindEvent('tbody', 'click', (e) => {
         const btn = e.target.closest('[data-del]');
         if (!btn || !statement) return;
         statement.transactions = statement.transactions.filter(t => t.id !== Number(btn.dataset.del));
