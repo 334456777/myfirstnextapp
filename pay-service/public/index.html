@@ -145,8 +145,13 @@
     .tabular   { font-variant-numeric: tabular-nums; }
 
     /* ── Section header ──────────────────────────────────────────────────── */
+    .section-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+    }
+
     .section-label {
-      display: inline-block;
       margin: 0;
       background: var(--blue);
       color: #fff;
@@ -226,8 +231,6 @@
     .row-group:hover .delete-button,
     .row-group:focus-within .delete-button { visibility: visible; }
 
-    .add-row-cell { padding: 8px 6px; }
-
     .add-button {
       display: inline-flex;
       align-items: center;
@@ -290,11 +293,7 @@
       padding-top: 8px;
     }
 
-    .is-readonly .edit-only { visibility: hidden; }
-    .is-readonly td.edit-only,
-    .is-readonly th.edit-only { visibility: visible; }
-    .is-readonly .row-group:hover .delete-button,
-    .is-readonly .row-group:focus-within .delete-button { visibility: hidden; }
+    .is-readonly .edit-only { display: none; }
 
     /* ── Responsive ──────────────────────────────────────────────────────── */
     @media (max-width: 640px) {
@@ -369,7 +368,13 @@
           </div>
         </div>
 
-        <h2 class="section-label">FIXED EXPENSES</h2>
+        <div class="section-header">
+          <h2 class="section-label">FIXED EXPENSES</h2>
+          <button type="button" id="btn-add" class="add-button edit-only no-print">
+            <svg xmlns="http://www.w3.org/2000/svg" width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14"/><path d="M12 5v14"/></svg>
+            ADD ROW
+          </button>
+        </div>
         <div class="rule"></div>
 
         <table class="table">
@@ -385,14 +390,6 @@
           </thead>
           <tbody id="tbody"></tbody>
           <tfoot>
-            <tr class="edit-only no-print">
-              <td colspan="3" class="add-row-cell">
-                <button type="button" id="btn-add" class="add-button">
-                  <svg xmlns="http://www.w3.org/2000/svg" width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14"/><path d="M12 5v14"/></svg>
-                  ADD ROW
-                </button>
-              </td>
-            </tr>
             <tr class="total-row">
               <th scope="row">Total Fixed Expenses</th>
               <td id="el-total" class="tabular"></td>
