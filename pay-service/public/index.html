@@ -133,12 +133,19 @@
     .cell-input:not(:read-only):focus { background: var(--blue-lite); }
     .cell-input:read-only             { cursor: default; }
 
+    /* Visible focus ring for keyboard navigation (does not affect mouse). */
+    .cell-input:focus-visible {
+      outline: 2px solid var(--blue);
+      outline-offset: 1px;
+    }
+
     .cell-text { display: block; }
     .tabular   { font-variant-numeric: tabular-nums; }
 
     /* ── Section header ──────────────────────────────────────────────────── */
     .section-label {
       display: inline-block;
+      margin: 0;
       background: var(--blue);
       color: #fff;
       font-size: 13px;
@@ -218,8 +225,13 @@
       visibility: hidden;
     }
 
-    .delete-button:hover              { color: #dc2626; }
-    .row-group:hover .delete-button   { visibility: visible; }
+    .delete-button:hover,
+    .delete-button:focus-visible      { color: #dc2626; }
+
+    /* Reveal on row hover OR when keyboard focus is anywhere in the row,
+       so keyboard users can reach the delete button. */
+    .row-group:hover .delete-button,
+    .row-group:focus-within .delete-button { visibility: visible; }
 
     /* "Add row" cell — lives in its own tr, not .row-group, so no conflict */
     .add-row-cell { padding: 8px 6px; }
@@ -450,13 +462,13 @@
 
       const rows = txs.map(t => {
         const descCell = isEditing
-          ? `<input value="${esc(t.desc)}" class="cell-input"
+          ? `<input value="${esc(t.desc)}" class="cell-input" aria-label="Expense description"
                    data-id="${t.id}" data-field="desc" style="width:100%">`
           : `<span class="cell-text">${esc(t.desc)}</span>`;
 
         const amtCell = isEditing
           ? `<span>¥</span>` +
-            `<input value="${esc(t.amount)}" inputmode="decimal"
+            `<input value="${esc(t.amount)}" inputmode="decimal" aria-label="Expense amount in yen"
                     class="cell-input tabular" data-id="${t.id}" data-field="amount"
                     style="width:${iw};text-align:right;display:inline-block">`
           : `<span class="amount-read-only">` +
@@ -540,7 +552,8 @@
 
             <div class="toolbar no-print">
               <span class="status${saveState === 'error' ? ' is-error' : ''}" id="el-status"
-                    role="${saveState === 'error' ? 'alert' : 'status'}">${esc(statusText)}</span>
+                    role="${saveState === 'error' ? 'alert' : 'status'}"
+                    aria-live="${saveState === 'error' ? 'assertive' : 'polite'}">${esc(statusText)}</span>
               <button type="button" id="btn-mode" class="mode-button ${modeCls}"
                       ${saveState === 'saving' ? 'disabled' : ''}>
                 ${modeIcon}${modeTxt}
@@ -554,14 +567,14 @@
                   <span>${month.periodStart}</span> through <span>${month.periodEnd}</span>
                 </div>
                 <div class="meta-line">
-                  <span>Primary Account:</span>${acctField}
+                  <label for="inp-account">Primary Account:</label>${acctField}
                 </div>
                 <div class="meta-line balance-line">
-                  <span>Beginning Balance: ¥</span>${balField}
+                  <label for="inp-balance">Beginning Balance: ¥</label>${balField}
                 </div>
               </div>
 
-              <div class="section-label">FIXED EXPENSES</div>
+              <h2 class="section-label">FIXED EXPENSES</h2>
               <div class="rule"></div>
 
               <table class="table">
@@ -580,7 +593,7 @@
               </table>
 
               <div class="allowance-section">
-                <div class="section-label">DAILY ALLOWANCE</div>
+                <h2 class="section-label">DAILY ALLOWANCE</h2>
                 <div class="rule"></div>
                 <div class="allowance-summary">
                   <div id="el-daily" class="daily-amount tabular">${currency(daily)}</div>
