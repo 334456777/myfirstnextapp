@@ -229,7 +229,27 @@
     .delete-button:focus-visible      { color: #dc2626; }
 
     .row-group:hover .delete-button,
-    .row-group:focus-within .delete-button { visibility: visible; }
+    .row-group:hover .drag-handle,
+    .row-group:focus-within .delete-button,
+    .row-group:focus-within .drag-handle { visibility: visible; }
+
+    .drag-handle {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 0;
+      border: none;
+      background: transparent;
+      color: #bbb;
+      cursor: grab;
+      visibility: hidden;
+    }
+
+    .drag-handle:hover { color: var(--blue); }
+
+    .row-group.dragging { opacity: 0.4; }
+    .row-group.drag-over-above { border-top: 2px solid var(--blue); }
+    .row-group.drag-over-below { border-bottom: 2px solid var(--blue); }
 
     .add-button {
       display: inline-flex;
@@ -252,7 +272,7 @@
       text-align: left;
     }
 
-    .total-row td:nth-child(2) { text-align: right; }
+    .total-row td:nth-child(3) { text-align: right; }
 
     /* ── Daily allowance section ─────────────────────────────────────────── */
     .allowance-section { margin-top: 32px; }
@@ -293,7 +313,15 @@
       padding-top: 8px;
     }
 
-    .is-readonly .edit-only { display: none; }
+    .is-readonly .edit-only { visibility: hidden; }
+    .is-readonly td.edit-only,
+    .is-readonly th.edit-only { visibility: visible; }
+    .is-readonly td.edit-only > *,
+    .is-readonly th.edit-only > * { visibility: hidden; }
+    .is-readonly .row-group:hover .delete-button,
+    .is-readonly .row-group:hover .drag-handle,
+    .is-readonly .row-group:focus-within .delete-button,
+    .is-readonly .row-group:focus-within .drag-handle { visibility: hidden; }
 
     /* ── Responsive ──────────────────────────────────────────────────────── */
     @media (max-width: 640px) {
@@ -381,6 +409,7 @@
           <caption class="sr-only">Fixed Expenses</caption>
           <thead>
             <tr>
+              <th scope="col" class="edit-only no-print" style="width:24px"></th>
               <th scope="col">DESCRIPTION</th>
               <th scope="col" class="amount-header">AMOUNT</th>
               <th scope="col" class="edit-only no-print" style="width:28px">
@@ -391,6 +420,7 @@
           <tbody id="tbody"></tbody>
           <tfoot>
             <tr class="total-row">
+              <th class="edit-only no-print" style="width:24px"></th>
               <th scope="row">Total Fixed Expenses</th>
               <td id="el-total" class="tabular"></td>
               <td class="edit-only no-print" style="width:28px"></td>
@@ -399,7 +429,9 @@
         </table>
 
         <div class="allowance-section">
-          <h2 class="section-label">DAILY ALLOWANCE</h2>
+          <div class="section-header">
+            <h2 class="section-label">DAILY ALLOWANCE</h2>
+          </div>
           <div class="rule"></div>
           <div class="allowance-summary">
             <div id="el-daily" class="daily-amount tabular"></div>
@@ -425,6 +457,7 @@
     const ICON_EDIT = '<svg xmlns="http://www.w3.org/2000/svg" width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 20h9"/><path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z"/></svg>';
     const ICON_EYE  = '<svg xmlns="http://www.w3.org/2000/svg" width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg>';
     const ICON_TRASH = '<svg xmlns="http://www.w3.org/2000/svg" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 6h18"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6"/><path d="M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/><line x1="10" x2="10" y1="11" y2="17"/><line x1="14" x2="14" y1="11" y2="17"/></svg>';
+    const ICON_GRIP = '<svg xmlns="http://www.w3.org/2000/svg" width="12" height="12" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="9" cy="5" r="1.5"/><circle cx="15" cy="5" r="1.5"/><circle cx="9" cy="12" r="1.5"/><circle cx="15" cy="12" r="1.5"/><circle cx="9" cy="19" r="1.5"/><circle cx="15" cy="19" r="1.5"/></svg>';
 
     // ── State ──────────────────────────────────────────────────────────────
 
@@ -511,6 +544,19 @@
     function createRowEl(t, iw) {
       const tr = document.createElement('tr');
       tr.className = 'row-group';
+      tr.draggable = true;
+      tr.dataset.id = t.id;
+
+      // Grip handle
+      const td0 = document.createElement('td');
+      td0.className = 'edit-only no-print';
+      td0.style.width = '24px';
+      const grip = document.createElement('button');
+      grip.type = 'button';
+      grip.className = 'drag-handle';
+      grip.setAttribute('aria-label', 'Drag to reorder');
+      grip.innerHTML = ICON_GRIP;
+      td0.appendChild(grip);
 
       // Description
       const td1 = document.createElement('td');
@@ -557,7 +603,7 @@
       btn.innerHTML = ICON_TRASH;
       td3.appendChild(btn);
 
-      tr.append(td1, td2, td3);
+      tr.append(td0, td1, td2, td3);
       return tr;
     }
 
@@ -750,6 +796,68 @@
         const btn = e.target.closest('[data-del]');
         if (!btn || !statement) return;
         deleteRow(Number(btn.dataset.del));
+      });
+
+      // Drag-and-drop reordering
+      let dragId = null;
+      let dropBefore = false;
+
+      $('tbody').addEventListener('dragstart', (e) => {
+        if (!isEditing) { e.preventDefault(); return; }
+        const row = e.target.closest('.row-group');
+        if (!row) return;
+        dragId = Number(row.dataset.id);
+        row.classList.add('dragging');
+        e.dataTransfer.effectAllowed = 'move';
+      });
+
+      $('tbody').addEventListener('dragover', (e) => {
+        e.preventDefault();
+        e.dataTransfer.dropEffect = 'move';
+        const row = e.target.closest('.row-group');
+        if (!row || Number(row.dataset.id) === dragId) return;
+        const mid = row.getBoundingClientRect().top + row.offsetHeight / 2;
+        const above = e.clientY < mid;
+        dropBefore = above;
+        $('tbody').querySelectorAll('.drag-over-above,.drag-over-below').forEach(r => {
+          r.classList.remove('drag-over-above', 'drag-over-below');
+        });
+        row.classList.add(above ? 'drag-over-above' : 'drag-over-below');
+      });
+
+      $('tbody').addEventListener('dragleave', (e) => {
+        const row = e.target.closest('.row-group');
+        if (row) row.classList.remove('drag-over-above', 'drag-over-below');
+      });
+
+      $('tbody').addEventListener('drop', (e) => {
+        e.preventDefault();
+        const row = e.target.closest('.row-group');
+        if (!row || dragId == null || !statement) return;
+        const targetId = Number(row.dataset.id);
+        if (targetId === dragId) return;
+
+        const mid = row.getBoundingClientRect().top + row.offsetHeight / 2;
+        const above = e.clientY < mid;
+
+        const txs = statement.transactions;
+        const fromIdx = txs.findIndex(t => t.id === dragId);
+        const toIdx   = txs.findIndex(t => t.id === targetId);
+        if (fromIdx < 0 || toIdx < 0) return;
+
+        const [moved] = txs.splice(fromIdx, 1);
+        const targetNewIdx = fromIdx < toIdx ? toIdx - 1 : toIdx;
+        txs.splice(above ? targetNewIdx : targetNewIdx + 1, 0, moved);
+        markDirty();
+        renderTbody();
+        updateDerived();
+      });
+
+      $('tbody').addEventListener('dragend', () => {
+        dragId = null;
+        $('tbody').querySelectorAll('.dragging,.drag-over-above,.drag-over-below').forEach(r => {
+          r.classList.remove('dragging', 'drag-over-above', 'drag-over-below');
+        });
       });
     }
 
