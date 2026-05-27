@@ -128,6 +128,14 @@ app.get('/api/monthly-statement', async (_req, res) => {
 
 app.put('/api/monthly-statement', async (req, res) => {
     res.set(privateHeaders);
+
+    // Reject malformed bodies up front so a missing/empty payload can't
+    // silently overwrite real data with DEFAULT_STATEMENT via normalize().
+    // Require both meta (object) and transactions (array) to be present.
+    if (!asRecord(req.body) || !asRecord(req.body.meta) || !Array.isArray(req.body.transactions)) {
+        return res.status(400).json({ error: 'Invalid request body' });
+    }
+
     const filePath = dataFilePath();
     try {
         const normalized = { ...normalize(req.body), updatedAt: new Date().toISOString() };
