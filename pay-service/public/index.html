@@ -191,8 +191,9 @@
       text-align: right;
     }
 
+    .row-group { border-bottom: 1px solid var(--border); }
+
     .row-group td {
-      border-bottom: 1px solid var(--border);
       padding: 5px 6px;
       vertical-align: top;
     }
@@ -253,8 +254,8 @@
     .drag-handle:hover { color: var(--blue); }
 
     .row-group.dragging { opacity: 0.4; }
-    .row-group.drag-over-above td { border-top: 2px solid var(--blue); }
-    .row-group.drag-over-below td { border-bottom: 2px solid var(--blue); }
+    .row-group.drag-over-above { border-top: 2px solid var(--blue); }
+    .row-group.drag-over-below { border-bottom: 2px solid var(--blue); }
 
     .add-button {
       display: inline-flex;
