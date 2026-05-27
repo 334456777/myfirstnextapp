@@ -423,7 +423,7 @@
      * @param {number|string} v
      * @returns {string}
      */
-    const currency = (v) => '¥' + Math.trunc(Number(v) || 0).toLocaleString('en-US');
+    const currency = (v) => '¥' + safeInt(v).toLocaleString('en-US');
 
     /**
      * Strip everything except digits and a dot. Used by all decimal inputs.
@@ -448,12 +448,33 @@
     const bindEvent = (id, event, handler) =>
       document.getElementById(id)?.addEventListener(event, handler);
 
+    /**
+     * Coerce a value to a finite number, fall back to 0 on NaN/non-numeric.
+     * @param {unknown} v
+     * @returns {number}
+     */
+    const safeNum = (v) => Number(v) || 0;
+
+    /**
+     * Like safeNum but truncates to an integer.
+     * @param {unknown} v
+     * @returns {number}
+     */
+    const safeInt = (v) => Math.trunc(safeNum(v));
+
+    /**
+     * Mark the form as dirty: clear any saved/error status so the next save
+     * is treated as fresh. Idempotent.
+     * @returns {void}
+     */
+    const markDirty = () => { saveState = 'idle'; };
+
     // ── Derived values (read from state) ──────────────────────────────────
 
     /** @returns {number} Sum of all transaction amounts (NaN-safe). */
-    const total         = () => (statement?.transactions ?? []).reduce((s, t) => s + (Number(t.amount) || 0), 0);
+    const total         = () => (statement?.transactions ?? []).reduce((s, t) => s + safeNum(t.amount), 0);
     /** @returns {number} Beginning balance minus total expenses. */
-    const netAvailable  = () => (Number(statement?.meta?.beginningBalance) || 0) - total();
+    const netAvailable  = () => safeNum(statement?.meta?.beginningBalance) - total();
     /** @returns {number} Net available divided by days in month (0 if days <= 0). */
     const dailyAllow    = () => month.days > 0 ? netAvailable() / month.days : 0;
     /** @returns {number} Next free transaction id (max existing + 1). */
@@ -595,7 +616,7 @@
         ? `<input id="inp-balance" type="text" inputmode="decimal"
                   value="${esc(meta.beginningBalance)}" class="cell-input tabular"
                   style="width:${balW};text-align:right;font-weight:700">`
-        : `<span class="meta-value tabular">${(Number(meta.beginningBalance) || 0).toLocaleString('en-US')}</span>`;
+        : `<span class="meta-value tabular">${safeNum(meta.beginningBalance).toLocaleString('en-US')}</span>`;
 
       document.getElementById('app').innerHTML = `
         <main class="page">
@@ -699,7 +720,7 @@
       bindEvent('inp-account', 'input', (e) => {
         if (!statement) return;
         statement.meta.accountNumber = e.target.value;
-        saveState = 'idle';
+        markDirty();
         e.target.style.width = `${Math.max(e.target.value.length + 2, 3)}ch`;
       });
 
@@ -707,7 +728,7 @@
         if (!statement) return;
         const clean = cleanDecimalInput(e.target.value);
         statement.meta.beginningBalance = clean === '' ? 0 : Number(clean);
-        saveState = 'idle';
+        markDirty();
         e.target.style.width = `${Math.max((clean || '0').length, 1)}ch`;
         updateDerived();
       });
@@ -722,7 +743,7 @@
         const tx = statement.transactions.find(t => t.id === id);
         if (!tx) return;
 
-        saveState = 'idle';
+        markDirty();
         if (field === 'desc') {
           tx.desc = el.value;
         } else if (field === 'amount') {
@@ -736,7 +757,7 @@
         const btn = e.target.closest('[data-del]');
         if (!btn || !statement) return;
         statement.transactions = statement.transactions.filter(t => t.id !== Number(btn.dataset.del));
-        saveState = 'idle';
+        markDirty();
         renderPage();
       });
     }
@@ -750,7 +771,7 @@
     function addRow() {
       if (!statement) return;
       statement.transactions.push({ id: nextId(), desc: '', amount: 0 });
-      saveState = 'idle';
+      markDirty();
       renderPage();
       const inputs = document.querySelectorAll('[data-field="desc"]');
       if (inputs.length) inputs[inputs.length - 1].focus();
@@ -765,7 +786,7 @@
       if (isEditing) {
         await saveStatement();
       } else {
-        saveState = 'idle';
+        markDirty();
         isEditing = true;
         renderPage();
       }
@@ -784,12 +805,12 @@
       const payload = {
         meta: {
           accountNumber:    statement.meta.accountNumber,
-          beginningBalance: Number(statement.meta.beginningBalance) || 0,
+          beginningBalance: safeNum(statement.meta.beginningBalance),
         },
         transactions: statement.transactions.map(t => ({
           id:     t.id,
           desc:   t.desc,
-          amount: Number(t.amount) || 0,
+          amount: safeNum(t.amount),
         })),
       };
 
