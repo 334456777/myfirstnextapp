@@ -175,10 +175,7 @@ app.get('*', async (_req, res) => {
         const data  = await readStatement();
         // Inject server-side data so the first paint needs zero API round-trips.
         // The JSON is safe — normalize() already sanitises all user-origin fields.
-        const injected = html.replace(
-            '<script defer src="app.js">',
-            `<script>window.__INITIAL_DATA__ = ${JSON.stringify(data)};</script>\n  <script defer src="app.js">`
-        );
+        const injected = html.replace('__DATA_PLACEHOLDER__', JSON.stringify(data));
         res.send(injected);
     } catch (err) {
         console.error('Error serving index:', err);
