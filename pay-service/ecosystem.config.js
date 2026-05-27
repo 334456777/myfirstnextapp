@@ -12,8 +12,7 @@ module.exports = {
       env: {
         NODE_ENV: 'production',
         PORT: 3003,
-        // 数据文件绝对路径，与 nextjs-app 共享同一文件
-        MONTHLY_STATEMENT_DATA_PATH: '/home/yusteven/data/monthly-statement.json',
+        MONTHLY_STATEMENT_DATA_PATH: '/home/yusteven/html/pay-service/data/monthly-statement.json',
       },
       error_file: './logs/pm2-error.log',
       out_file:   './logs/pm2-out.log',
