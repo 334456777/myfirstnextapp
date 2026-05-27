@@ -7,6 +7,11 @@ const path = require('path');
 const app = express();
 const PORT = Number(process.env.PORT) || 3003;
 
+/**
+ * Resolve the absolute path of the statement JSON file.
+ * Honors MONTHLY_STATEMENT_DATA_PATH if set, otherwise falls back to ./data/monthly-statement.json.
+ * @returns {string} absolute file path
+ */
 const dataFilePath = () => {
     const configured = process.env.MONTHLY_STATEMENT_DATA_PATH?.trim();
     return configured
@@ -16,14 +21,31 @@ const dataFilePath = () => {
 
 // ── Normalization (mirrors monthlyStatement.ts logic) ───────────────────────
 
+/**
+ * Narrow an unknown value to a plain (non-array) object, else null.
+ * @param {unknown} value
+ * @returns {Record<string, unknown> | null}
+ */
 const asRecord = (value) => {
     if (!value || typeof value !== 'object' || Array.isArray(value)) return null;
     return value;
 };
 
+/**
+ * Coerce a value to a string ≤500 chars, or return fallback.
+ * @param {unknown} value
+ * @param {string} fallback
+ * @returns {string}
+ */
 const toStr = (value, fallback) =>
     typeof value === 'string' ? value.slice(0, 500) : fallback;
 
+/**
+ * Coerce a value to a finite number. Strings have non-numeric chars stripped first.
+ * @param {unknown} value
+ * @param {number} fallback
+ * @returns {number}
+ */
 const toNum = (value, fallback) => {
     if (typeof value === 'number' && Number.isFinite(value)) return value;
     if (typeof value === 'string') {
@@ -38,6 +60,17 @@ const DEFAULT_STATEMENT = {
     transactions: [],
 };
 
+/**
+ * Sanitize untrusted input into the persisted statement shape.
+ * Guarantees: meta is well-formed, transactions is an array of normalized items.
+ * Preserves updatedAt only if it was a string.
+ * @param {unknown} input
+ * @returns {{
+ *   meta: { accountNumber: string, beginningBalance: number },
+ *   transactions: Array<{ id: number, desc: string, amount: number }>,
+ *   updatedAt?: string
+ * }}
+ */
 function normalize(input) {
     const root = asRecord(input);
     if (!root) return JSON.parse(JSON.stringify(DEFAULT_STATEMENT));

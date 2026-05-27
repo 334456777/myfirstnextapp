@@ -409,51 +409,95 @@
 
     // ── Pure helpers ──────────────────────────────────────────────────────
 
-    /** Escape a value for safe HTML attribute/text insertion. */
+    /**
+     * Escape a value for safe HTML attribute/text insertion.
+     * @param {unknown} v
+     * @returns {string}
+     */
     const esc = (v) => String(v ?? '')
       .replace(/&/g, '&amp;').replace(/</g, '&lt;')
       .replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
 
-    /** Format an integer as ¥1,234 */
+    /**
+     * Format an integer as ¥1,234. Truncates fractions; non-numeric → ¥0.
+     * @param {number|string} v
+     * @returns {string}
+     */
     const currency = (v) => '¥' + Math.trunc(Number(v) || 0).toLocaleString('en-US');
 
-    /** Strip everything except digits and a dot. Used by all decimal inputs. */
+    /**
+     * Strip everything except digits and a dot. Used by all decimal inputs.
+     * @param {string} value
+     * @returns {string}
+     */
     const cleanDecimalInput = (value) => value.replace(/[^\d.]/g, '');
 
-    /** Width (in px) reserved for the per-row delete column. 0 in read-only. */
+    /**
+     * Width (in px) reserved for the per-row delete column. 0 in read-only.
+     * @returns {number}
+     */
     const delColWidth = () => (isEditing ? 28 : 0);
 
-    /** Attach an event listener to an element by id, no-op if not found. */
+    /**
+     * Attach an event listener to an element by id, no-op if not found.
+     * @param {string} id
+     * @param {string} event
+     * @param {EventListenerOrEventListenerObject} handler
+     * @returns {void}
+     */
     const bindEvent = (id, event, handler) =>
       document.getElementById(id)?.addEventListener(event, handler);
 
     // ── Derived values (read from state) ──────────────────────────────────
 
+    /** @returns {number} Sum of all transaction amounts (NaN-safe). */
     const total         = () => (statement?.transactions ?? []).reduce((s, t) => s + (Number(t.amount) || 0), 0);
+    /** @returns {number} Beginning balance minus total expenses. */
     const netAvailable  = () => (Number(statement?.meta?.beginningBalance) || 0) - total();
+    /** @returns {number} Net available divided by days in month (0 if days <= 0). */
     const dailyAllow    = () => month.days > 0 ? netAvailable() / month.days : 0;
+    /** @returns {number} Next free transaction id (max existing + 1). */
     const nextId        = () => Math.max(0, ...(statement?.transactions ?? []).map(t => t.id)) + 1;
 
-    /** Width (in ch units) for amount input columns — keeps digits aligned. */
+    /**
+     * Width (in ch units) for amount input columns — keeps digits aligned.
+     * @returns {string} CSS width like "6ch"
+     */
     const amountInputWidth = () => {
       const txs = statement?.transactions ?? [];
       if (!txs.length) return '5ch';
       return `${Math.max(...txs.map(t => String(t.amount ?? '').length), 4) + 1}ch`;
     };
 
-    /** Width for read-only amount display (¥ prefix rendered separately). */
+    /**
+     * Width for read-only amount display (¥ prefix rendered separately).
+     * @returns {string} CSS width like "5ch"
+     */
     const amountDisplayWidth = () => {
       const txs = statement?.transactions ?? [];
       if (!txs.length) return '4ch';
       return `${Math.max(...txs.map(t => currency(t.amount).length - 1), 4)}ch`;
     };
 
-    const mathLine = (balance, ttl, net, daily, days) =>
+    /**
+     * Build the "(balance − total) ÷ days = net ÷ days" formula display string.
+     * @param {number} balance
+     * @param {number} ttl
+     * @param {number} net
+     * @param {number} _daily unused, kept for call-site readability
+     * @param {number} days
+     * @returns {string}
+     */
+    const mathLine = (balance, ttl, net, _daily, days) =>
       `(${currency(balance)} − ${currency(ttl)}) ÷ ${days} = ${currency(net)} ÷ ${days}`;
 
     // ── Rendering ─────────────────────────────────────────────────────────
 
-    /** Build the <tbody> rows including the "Add row" button and totals. */
+    /**
+     * Build the <tbody> rows for all transactions, plus the "Add row" button
+     * when editing. Does NOT include the totals row (that lives in <tfoot>).
+     * @returns {string} HTML markup
+     */
     function buildRows() {
       const txs      = statement?.transactions ?? [];
       const iw       = amountInputWidth();
@@ -500,7 +544,10 @@
       return rows + addRowBtn;
     }
 
-    /** Build the totals row that lives in <tfoot>. */
+    /**
+     * Build the totals row that lives in <tfoot>.
+     * @returns {string} HTML markup for a single <tr>
+     */
     function buildTotalRow() {
       return (
         `<tr class="total-row">` +
@@ -511,7 +558,11 @@
       );
     }
 
-    /** Full page re-render. Called on mode switch, add/delete row, save. */
+    /**
+     * Full page re-render. Called on mode switch, add/delete row, save.
+     * Reads from module-level `statement`, `isEditing`, `saveState`, `errorMessage`.
+     * @returns {void}
+     */
     function renderPage() {
       const meta  = statement?.meta ?? { accountNumber: '000000000000', beginningBalance: 0 };
       const ttl   = total();
@@ -615,7 +666,11 @@
       attachListeners();
     }
 
-    /** Cheap update — recalculates only the three derived numbers. */
+    /**
+     * Cheap update — recalculates only the three derived numbers without a
+     * full re-render. Called on every keystroke in amount/balance inputs.
+     * @returns {void}
+     */
     function updateDerived() {
       const ttl   = total();
       const net   = netAvailable();
@@ -632,6 +687,11 @@
 
     // ── Event listeners ───────────────────────────────────────────────────
 
+    /**
+     * Wire up all DOM event listeners. Called after every renderPage() because
+     * innerHTML reassignment destroys previously attached handlers.
+     * @returns {void}
+     */
     function attachListeners() {
       bindEvent('btn-mode', 'click', toggleMode);
       bindEvent('btn-add', 'click', addRow);
@@ -683,6 +743,10 @@
 
     // ── Actions ───────────────────────────────────────────────────────────
 
+    /**
+     * Append a blank transaction row, re-render, and focus its description.
+     * @returns {void}
+     */
     function addRow() {
       if (!statement) return;
       statement.transactions.push({ id: nextId(), desc: '', amount: 0 });
@@ -692,6 +756,10 @@
       if (inputs.length) inputs[inputs.length - 1].focus();
     }
 
+    /**
+     * Toggle between EDITING and READ ONLY. Leaving EDITING triggers a save.
+     * @returns {Promise<void>}
+     */
     async function toggleMode() {
       if (saveState === 'saving') return;
       if (isEditing) {
@@ -703,6 +771,12 @@
       }
     }
 
+    /**
+     * Persist the current statement to the server via PUT.
+     * On success: swap to READ ONLY with "Saved …" status.
+     * On failure: stay in EDITING with the error message.
+     * @returns {Promise<void>}
+     */
     async function saveStatement() {
       saveState = 'saving';
       renderPage();
@@ -739,6 +813,11 @@
 
     // ── Init ──────────────────────────────────────────────────────────────
 
+    /**
+     * Initial load. Fetch the persisted statement, fall back to defaults on
+     * any error, then render once.
+     * @returns {Promise<void>}
+     */
     async function init() {
       try {
         const res = await fetch('/api/monthly-statement');
