@@ -101,7 +101,9 @@ function normalize(input) {
 // ── Middleware ───────────────────────────────────────────────────────────────
 
 app.use(express.json({ limit: '1mb' }));
-app.use(express.static(path.join(__dirname, 'public')));
+// index:false prevents Express from blindly sending the raw HTML for /;
+// we handle / ourselves so we can inject initial data into the page.
+app.use(express.static(path.join(__dirname, 'public'), { index: false }));
 
 const privateHeaders = {
     'Cache-Control': 'private, no-store, max-age=0',
@@ -150,11 +152,38 @@ app.put('/api/monthly-statement', async (req, res) => {
     }
 });
 
-// ── SPA fallback ─────────────────────────────────────────────────────────────
+// ── SPA fallback with initial-data injection ────────────────────────────────
 
-app.get('*', (_req, res) => {
+/**
+ * Read the current statement data (normalized) or fall back to defaults.
+ * @returns {Promise<{meta:object, transactions:Array, updatedAt?:string}>}
+ */
+async function readStatement() {
+    try {
+        const content = await fs.readFile(dataFilePath(), 'utf-8');
+        return normalize(JSON.parse(content));
+    } catch {
+        return JSON.parse(JSON.stringify(DEFAULT_STATEMENT));
+    }
+}
+
+app.get('*', async (_req, res) => {
     res.set(privateHeaders);
-    res.sendFile(path.join(__dirname, 'public', 'index.html'));
+    const indexPath = path.join(__dirname, 'public', 'index.html');
+    try {
+        const html = await fs.readFile(indexPath, 'utf-8');
+        const data  = await readStatement();
+        // Inject server-side data so the first paint needs zero API round-trips.
+        // The JSON is safe — normalize() already sanitises all user-origin fields.
+        const injected = html.replace(
+            '<script defer src="app.js">',
+            `<script>window.__INITIAL_DATA__ = ${JSON.stringify(data)};</script>\n  <script defer src="app.js">`
+        );
+        res.send(injected);
+    } catch (err) {
+        console.error('Error serving index:', err);
+        res.status(500).send('Internal server error');
+    }
 });
 
 // ── Start ────────────────────────────────────────────────────────────────────

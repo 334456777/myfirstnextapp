@@ -336,15 +336,20 @@ function attachListeners() {
 // ── Init ───────────────────────────────────────────────────────────────
 
 async function init() {
-  try {
-    const res = await fetch('/api/monthly-statement');
-    statement = await parseStatementResponse(res, 'Load');
-  } catch (err) {
-    console.error('Failed to load statement:', err);
-    statement = {
-      meta: { accountNumber: '000000000000', beginningBalance: 0 },
-      transactions: [],
-    };
+  // Server injects initial data into the page — no API round-trip on first paint.
+  if (window.__INITIAL_DATA__) {
+    statement = window.__INITIAL_DATA__;
+  } else {
+    try {
+      const res = await fetch('/api/monthly-statement');
+      statement = await parseStatementResponse(res, 'Load');
+    } catch (err) {
+      console.error('Failed to load statement:', err);
+      statement = {
+        meta: { accountNumber: '000000000000', beginningBalance: 0 },
+        transactions: [],
+      };
+    }
   }
 
   attachListeners();
