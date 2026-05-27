@@ -1,0 +1,749 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Monthly Budget Statement</title>
+  <meta name="robots" content="noindex, nofollow">
+  <style>
+    *, *::before, *::after { box-sizing: border-box; }
+    body { margin: 0; padding: 0; }
+    button { font-family: inherit; cursor: pointer; }
+    input { font-family: inherit; }
+
+    /* ── Layout ─────────────────────────────────────────────────────────── */
+    .page {
+      height: 100vh;
+      min-height: 100vh;
+      overflow: auto;
+      background: #f3f4f6;
+      color: #000;
+      font-family: "Helvetica Neue", Arial, sans-serif;
+      padding: 24px;
+    }
+
+    .frame {
+      max-width: 900px;
+      margin: 0 auto;
+    }
+
+    /* ── Toolbar ─────────────────────────────────────────────────────────── */
+    .toolbar {
+      display: flex;
+      align-items: center;
+      justify-content: flex-end;
+      gap: 12px;
+      min-height: 28px;
+      margin-bottom: 8px;
+    }
+
+    .status {
+      min-width: 220px;
+      color: #666;
+      font-size: 11px;
+      line-height: 1.3;
+      text-align: right;
+    }
+
+    .mode-button {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      min-width: 96px;
+      min-height: 28px;
+      gap: 5px;
+      border-radius: 2px;
+      background: #fff;
+      cursor: pointer;
+      font-size: 11px;
+      font-weight: 600;
+      letter-spacing: 0.5px;
+      padding: 5px 12px;
+    }
+
+    .mode-button:disabled {
+      cursor: wait;
+      opacity: 0.72;
+    }
+
+    .editing-button {
+      border: 1px solid #1f4b7a;
+      color: #1f4b7a;
+    }
+
+    .read-only-button {
+      border: 1px solid #999;
+      color: #666;
+    }
+
+    /* ── Statement card ──────────────────────────────────────────────────── */
+    .statement-card {
+      background: #fff;
+      box-shadow: 0 1px 3px rgba(0, 0, 0, 0.08);
+      padding: 40px;
+    }
+
+    /* ── Meta ────────────────────────────────────────────────────────────── */
+    .meta {
+      margin-bottom: 22px;
+      text-align: right;
+      font-size: 10px;
+    }
+
+    .meta-line {
+      align-items: baseline;
+      display: flex;
+      justify-content: flex-end;
+      gap: 2px;
+    }
+
+    .meta-value {
+      font-weight: 700;
+    }
+
+    .period-line {
+      margin-bottom: 2px;
+    }
+
+    .balance-line {
+      margin-top: 2px;
+    }
+
+    /* ── Cell inputs ─────────────────────────────────────────────────────── */
+    .cell-input {
+      border: none;
+      background: transparent;
+      color: inherit;
+      font-family: inherit;
+      font-size: inherit;
+      outline: none;
+      padding: 0;
+    }
+
+    .cell-input:not(:read-only):focus {
+      background: #fff7d1;
+    }
+
+    .cell-input:read-only {
+      cursor: default;
+    }
+
+    .cell-text {
+      display: block;
+    }
+
+    .tabular {
+      font-variant-numeric: tabular-nums;
+    }
+
+    /* ── Section header ──────────────────────────────────────────────────── */
+    .section-label {
+      display: inline-block;
+      background: #1f4b7a;
+      color: #fff;
+      font-size: 13px;
+      font-weight: 700;
+      letter-spacing: 0.5px;
+      padding: 6px 12px;
+    }
+
+    .rule {
+      border-top: 2px solid #1f4b7a;
+      margin-bottom: 10px;
+    }
+
+    /* ── Table ───────────────────────────────────────────────────────────── */
+    .table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 11px;
+    }
+
+    .table th {
+      border-bottom: 1px solid #000;
+      font-weight: 700;
+      padding: 4px 6px;
+      text-align: left;
+    }
+
+    .amount-header {
+      width: 140px;
+      text-align: right !important;
+    }
+
+    .row-group {
+      border-bottom: 1px solid #c8c8c8;
+    }
+
+    .row-group td {
+      padding: 5px 6px;
+      vertical-align: top;
+    }
+
+    .amount-cell {
+      text-align: right;
+      white-space: nowrap;
+    }
+
+    .amount-read-only {
+      display: inline-flex;
+      align-items: baseline;
+    }
+
+    .amount-value {
+      display: inline-block;
+      text-align: right;
+    }
+
+    .delete-cell {
+      padding: 0 !important;
+      text-align: center;
+      vertical-align: middle !important;
+    }
+
+    .delete-button {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      margin: 0 auto;
+      border: none;
+      background: transparent;
+      color: #999;
+      cursor: pointer;
+      padding: 0;
+      visibility: hidden;
+    }
+
+    .delete-button:hover {
+      color: #dc2626;
+    }
+
+    .row-group:hover .delete-button {
+      visibility: visible;
+    }
+
+    .add-row-cell {
+      padding: 8px 6px !important;
+    }
+
+    .add-button {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      border: 1px dashed #1f4b7a;
+      background: transparent;
+      color: #1f4b7a;
+      cursor: pointer;
+      font-size: 10px;
+      letter-spacing: 0.5px;
+      padding: 3px 10px;
+    }
+
+    .total-row td {
+      border-top: 1.5px solid #000;
+      border-bottom: 1.5px solid #000;
+      font-weight: 700;
+      padding: 7px 6px;
+    }
+
+    .total-row td:nth-child(2) {
+      text-align: right;
+    }
+
+    /* ── Allowance section ───────────────────────────────────────────────── */
+    .allowance-section {
+      margin-top: 32px;
+    }
+
+    .allowance-section .rule {
+      margin-bottom: 24px;
+    }
+
+    .allowance-summary {
+      padding: 28px 0 18px;
+      text-align: center;
+    }
+
+    .daily-amount {
+      color: #1f4b7a;
+      font-size: 84px;
+      font-weight: 700;
+      letter-spacing: 0;
+      line-height: 1;
+    }
+
+    .allowance-caption {
+      margin-top: 18px;
+      color: #333;
+      font-size: 12px;
+      font-weight: 600;
+      letter-spacing: 1px;
+    }
+
+    .allowance-math {
+      margin-top: 8px;
+      color: #888;
+      font-size: 10px;
+    }
+
+    /* ── Footer ──────────────────────────────────────────────────────────── */
+    .footer {
+      border-top: 1px solid #ccc;
+      color: #777;
+      font-size: 9px;
+      margin-top: 30px;
+      padding-top: 8px;
+    }
+
+    /* ── Loading ─────────────────────────────────────────────────────────── */
+    .loading {
+      color: #999;
+      font-size: 13px;
+      font-family: "Helvetica Neue", Arial, sans-serif;
+      padding: 40px 0;
+      text-align: center;
+    }
+
+    /* ── Responsive ──────────────────────────────────────────────────────── */
+    @media (max-width: 640px) {
+      .page { padding: 12px; }
+
+      .statement-card { padding: 22px 16px; }
+
+      .toolbar {
+        align-items: flex-end;
+        flex-direction: column;
+        gap: 6px;
+      }
+
+      .status {
+        min-width: 0;
+        width: 100%;
+      }
+
+      .meta { text-align: right; }
+
+      .daily-amount { font-size: 56px; }
+
+      .allowance-caption { line-height: 1.45; }
+    }
+
+    /* ── Print ───────────────────────────────────────────────────────────── */
+    @media print {
+      @page {
+        margin: 0.5in;
+        size: letter;
+      }
+
+      html, body {
+        min-height: 0 !important;
+        overflow: visible !important;
+        background: #fff !important;
+      }
+
+      .no-print { display: none !important; }
+
+      .page {
+        height: auto;
+        min-height: 0;
+        overflow: visible;
+        padding: 0 !important;
+        background: #fff !important;
+      }
+
+      .statement-card {
+        background: #fff !important;
+        box-shadow: none !important;
+      }
+    }
+  </style>
+</head>
+<body>
+  <div id="app">
+    <div class="page">
+      <div class="frame">
+        <div class="loading">Loading…</div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    'use strict';
+
+    // ── SVG icons ─────────────────────────────────────────────────────────
+
+    const SVG = (size, content) =>
+      `<svg xmlns="http://www.w3.org/2000/svg" width="${size}" height="${size}" viewBox="0 0 24 24"` +
+      ` fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"` +
+      ` stroke-linejoin="round" aria-hidden="true">${content}</svg>`;
+
+    const ICON_EDIT = SVG(11,
+      '<path d="M12 20h9"/><path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z"/>');
+
+    const ICON_EYE = SVG(11,
+      '<path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/>');
+
+    const ICON_PLUS = SVG(11,
+      '<path d="M5 12h14"/><path d="M12 5v14"/>');
+
+    const ICON_TRASH = SVG(12,
+      '<path d="M3 6h18"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6"/>' +
+      '<path d="M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/>' +
+      '<line x1="10" x2="10" y1="11" y2="17"/><line x1="14" x2="14" y1="11" y2="17"/>');
+
+    // ── State ─────────────────────────────────────────────────────────────
+
+    /** @type {{ meta: { accountNumber: string, beginningBalance: number }, transactions: Array<{ id: number, desc: string, amount: number|'' }>, updatedAt?: string } | null} */
+    let statement = null;
+    let isEditing = true;
+    /** @type {'idle'|'saving'|'saved'|'error'} */
+    let saveState = 'idle';
+    let errorMessage = '';
+
+    const currentMonthPeriod = (() => {
+      const now = new Date();
+      const first = new Date(now.getFullYear(), now.getMonth(), 1);
+      const last  = new Date(now.getFullYear(), now.getMonth() + 1, 0);
+      const fmt = (d) => d.toLocaleDateString('en-US', { month: 'long', day: 'numeric', year: 'numeric' });
+      return {
+        periodStart: fmt(first),
+        periodEnd:   fmt(last),
+        daysInMonth: last.getDate(),
+        monthName:   first.toLocaleDateString('en-US', { month: 'long', year: 'numeric' }),
+      };
+    })();
+
+    // ── Helpers ───────────────────────────────────────────────────────────
+
+    const esc = (str) => String(str ?? '')
+      .replace(/&/g, '&amp;').replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+
+    const currency = (value) =>
+      '¥' + Math.trunc(Number(value) || 0).toLocaleString('en-US');
+
+    const getTotal = () =>
+      (statement?.transactions ?? []).reduce((s, t) => s + (Number(t.amount) || 0), 0);
+
+    const getNetAvailable = () =>
+      (Number(statement?.meta?.beginningBalance) || 0) - getTotal();
+
+    const getDailyAllowance = () => {
+      const d = currentMonthPeriod.daysInMonth;
+      return d > 0 ? getNetAvailable() / d : 0;
+    };
+
+    const getNextId = () =>
+      Math.max(0, ...(statement?.transactions ?? []).map(t => t.id)) + 1;
+
+    const amountInputWidth = () => {
+      const txs = statement?.transactions ?? [];
+      if (!txs.length) return '5ch';
+      const max = Math.max(...txs.map(t => String(t.amount ?? '').length), 4);
+      return `${max + 1}ch`;
+    };
+
+    const amountDisplayWidth = () => {
+      const txs = statement?.transactions ?? [];
+      if (!txs.length) return '4ch';
+      const max = Math.max(...txs.map(t => currency(t.amount).length - 1), 4);
+      return `${max}ch`;
+    };
+
+    const mathLine = (balance, total, net, daily, days) =>
+      `(${currency(balance)} − ${currency(total)}) ÷ ${days}` +
+      ` = ${currency(net)} ÷ ${days}`;
+
+    // ── Render ────────────────────────────────────────────────────────────
+
+    function buildTransactionRows() {
+      const txs = statement?.transactions ?? [];
+      const iw = amountInputWidth();
+      const dw = amountDisplayWidth();
+      const colWidth = isEditing ? 28 : 0;
+
+      const rows = txs.map(t => {
+        const descCell = isEditing
+          ? `<input value="${esc(t.desc)}" class="cell-input"
+                   data-id="${t.id}" data-field="desc" style="width:100%">`
+          : `<span class="cell-text">${esc(t.desc)}</span>`;
+
+        const amtCell = isEditing
+          ? `<span>¥</span>` +
+            `<input value="${esc(t.amount)}" class="cell-input tabular"` +
+            ` data-id="${t.id}" data-field="amount" inputmode="decimal"` +
+            ` style="width:${iw};text-align:right;display:inline-block">`
+          : `<span class="amount-read-only">` +
+            `<span>¥</span>` +
+            `<span class="amount-value tabular" style="width:${dw}">` +
+            `${currency(t.amount).slice(1)}</span></span>`;
+
+        const delCell = isEditing
+          ? `<button type="button" class="delete-button" data-del="${t.id}" title="Delete row">${ICON_TRASH}</button>`
+          : '';
+
+        return `<tr class="row-group" data-row="${t.id}">
+          <td>${descCell}</td>
+          <td class="amount-cell tabular">${amtCell}</td>
+          <td class="delete-cell no-print" style="width:${colWidth}px">${delCell}</td>
+        </tr>`;
+      }).join('');
+
+      const addRow = isEditing
+        ? `<tr class="no-print"><td colspan="3" class="add-row-cell">
+             <button type="button" id="btn-add" class="add-button">${ICON_PLUS} ADD ROW</button>
+           </td></tr>`
+        : '';
+
+      const total = getTotal();
+      const totalRow = `<tr class="total-row">
+        <td>Total Fixed Expenses</td>
+        <td id="el-total" class="tabular">${currency(total)}</td>
+        <td class="no-print" style="width:${colWidth}px"></td>
+      </tr>`;
+
+      return rows + addRow + totalRow;
+    }
+
+    function renderPage() {
+      const meta = statement?.meta ?? { accountNumber: '000000000000', beginningBalance: 0 };
+      const { periodStart, periodEnd, daysInMonth, monthName } = currentMonthPeriod;
+      const total      = getTotal();
+      const net        = getNetAvailable();
+      const daily      = getDailyAllowance();
+      const colWidth   = isEditing ? 28 : 0;
+
+      // Status text
+      let statusText = '';
+      if (saveState === 'saving') {
+        statusText = 'Saving…';
+      } else if (saveState === 'saved' && statement?.updatedAt) {
+        statusText = `Saved ${new Date(statement.updatedAt).toLocaleString()}`;
+      } else if (saveState === 'error') {
+        statusText = errorMessage;
+      }
+
+      const modeIcon = isEditing ? ICON_EDIT : ICON_EYE;
+      const modeText = saveState === 'saving' ? 'SAVING' : isEditing ? 'EDITING' : 'READ ONLY';
+      const modeCls  = isEditing ? 'editing-button' : 'read-only-button';
+      const disabled = saveState === 'saving' ? 'disabled' : '';
+
+      // Meta fields
+      const acctW = `${Math.max(String(meta.accountNumber).length + 2, 3)}ch`;
+      const balW  = `${Math.max(String(meta.beginningBalance).length, 1)}ch`;
+
+      const acctField = isEditing
+        ? `<input id="inp-account" value="${esc(meta.accountNumber)}" class="cell-input"
+                  style="width:${acctW};text-align:right;font-weight:700">`
+        : `<span class="meta-value">${esc(meta.accountNumber)}</span>`;
+
+      const balField = isEditing
+        ? `<input id="inp-balance" type="text" inputmode="decimal"
+                  value="${esc(meta.beginningBalance)}" class="cell-input tabular"
+                  style="width:${balW};text-align:right;font-weight:700">`
+        : `<span class="meta-value tabular">${(Number(meta.beginningBalance) || 0).toLocaleString('en-US')}</span>`;
+
+      document.getElementById('app').innerHTML = `
+        <main class="page">
+          <div class="frame">
+            <div class="toolbar no-print">
+              <span class="status" id="el-status"
+                    role="${saveState === 'error' ? 'alert' : 'status'}">${esc(statusText)}</span>
+              <button type="button" id="btn-mode" ${disabled}
+                      class="mode-button ${modeCls}">${modeIcon}${modeText}</button>
+            </div>
+
+            <section class="statement-card" aria-label="Monthly budget statement">
+              <div class="meta">
+                <div class="period-line">
+                  <span>${periodStart}</span> through <span>${periodEnd}</span>
+                </div>
+                <div class="meta-line">
+                  <span>Primary Account:</span>${acctField}
+                </div>
+                <div class="meta-line balance-line">
+                  <span>Beginning Balance: ¥</span>${balField}
+                </div>
+              </div>
+
+              <div class="section-label">FIXED EXPENSES</div>
+              <div class="rule"></div>
+
+              <table class="table">
+                <thead>
+                  <tr>
+                    <th>DESCRIPTION</th>
+                    <th class="amount-header">AMOUNT</th>
+                    <th class="no-print" style="width:${colWidth}px"></th>
+                  </tr>
+                </thead>
+                <tbody id="tbody">${buildTransactionRows()}</tbody>
+              </table>
+
+              <div class="allowance-section">
+                <div class="section-label">DAILY ALLOWANCE</div>
+                <div class="rule"></div>
+                <div class="allowance-summary">
+                  <div id="el-daily" class="daily-amount tabular">${currency(daily)}</div>
+                  <div class="allowance-caption">
+                    AVAILABLE PER DAY · ${daysInMonth} DAYS IN ${monthName.toUpperCase()}
+                  </div>
+                  <div id="el-math" class="allowance-math">
+                    ${mathLine(meta.beginningBalance, total, net, daily, daysInMonth)}
+                  </div>
+                </div>
+              </div>
+
+              <footer class="footer">Personal monthly statement – for budgeting reference only.</footer>
+            </section>
+          </div>
+        </main>`;
+
+      attachListeners();
+    }
+
+    // Fast update — only recomputes derived numbers, no DOM rebuild
+    function updateDerived() {
+      const total = getTotal();
+      const net   = getNetAvailable();
+      const daily = getDailyAllowance();
+      const { daysInMonth } = currentMonthPeriod;
+      const balance = statement?.meta?.beginningBalance ?? 0;
+
+      const elTotal = document.getElementById('el-total');
+      const elDaily = document.getElementById('el-daily');
+      const elMath  = document.getElementById('el-math');
+      if (elTotal) elTotal.textContent = currency(total);
+      if (elDaily) elDaily.textContent = currency(daily);
+      if (elMath)  elMath.textContent  = mathLine(balance, total, net, daily, daysInMonth);
+    }
+
+    // ── Event listeners ───────────────────────────────────────────────────
+
+    function attachListeners() {
+      document.getElementById('btn-mode')?.addEventListener('click', toggleMode);
+      document.getElementById('btn-add')?.addEventListener('click', addRow);
+
+      document.getElementById('inp-account')?.addEventListener('input', (e) => {
+        if (!statement) return;
+        statement.meta.accountNumber = e.target.value;
+        saveState = 'idle';
+        e.target.style.width = `${Math.max(e.target.value.length + 2, 3)}ch`;
+      });
+
+      document.getElementById('inp-balance')?.addEventListener('input', (e) => {
+        if (!statement) return;
+        const clean = e.target.value.replace(/[^\d.]/g, '');
+        statement.meta.beginningBalance = clean === '' ? 0 : Number(clean);
+        saveState = 'idle';
+        e.target.style.width = `${Math.max((clean || '0').length, 1)}ch`;
+        updateDerived();
+      });
+
+      // Transaction inputs — event delegation
+      document.getElementById('tbody')?.addEventListener('input', (e) => {
+        const el = e.target;
+        const id = Number(el.dataset.id);
+        const field = el.dataset.field;
+        if (!id || !field || !statement) return;
+        const tx = statement.transactions.find(t => t.id === id);
+        if (!tx) return;
+        saveState = 'idle';
+        if (field === 'desc') {
+          tx.desc = el.value;
+        } else if (field === 'amount') {
+          const clean = el.value.replace(/[^\d.]/g, '');
+          tx.amount = clean === '' ? '' : Number(clean);
+          updateDerived();
+        }
+      });
+
+      // Delete buttons — event delegation
+      document.getElementById('tbody')?.addEventListener('click', (e) => {
+        const btn = e.target.closest('[data-del]');
+        if (!btn || !statement) return;
+        const id = Number(btn.dataset.del);
+        statement.transactions = statement.transactions.filter(t => t.id !== id);
+        saveState = 'idle';
+        renderPage();
+      });
+    }
+
+    // ── Actions ───────────────────────────────────────────────────────────
+
+    function addRow() {
+      if (!statement) return;
+      statement.transactions.push({ id: getNextId(), desc: '', amount: 0 });
+      saveState = 'idle';
+      renderPage();
+      // Focus the last desc input
+      const inputs = document.querySelectorAll('[data-field="desc"]');
+      if (inputs.length) inputs[inputs.length - 1].focus();
+    }
+
+    async function toggleMode() {
+      if (saveState === 'saving') return;
+      if (isEditing) {
+        await saveStatement();
+      } else {
+        saveState = 'idle';
+        isEditing = true;
+        renderPage();
+      }
+    }
+
+    async function saveStatement() {
+      saveState = 'saving';
+      renderPage();
+
+      const payload = {
+        meta: {
+          accountNumber: statement.meta.accountNumber,
+          beginningBalance: Number(statement.meta.beginningBalance) || 0,
+        },
+        transactions: statement.transactions.map(t => ({
+          id: t.id,
+          desc: t.desc,
+          amount: Number(t.amount) || 0,
+        })),
+      };
+
+      try {
+        const res = await fetch('/api/monthly-statement', {
+          method: 'PUT',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(payload),
+        });
+        if (!res.ok) throw new Error(`Save failed with ${res.status}`);
+        statement  = await res.json();
+        saveState  = 'saved';
+        isEditing  = false;
+        renderPage();
+      } catch (err) {
+        saveState    = 'error';
+        errorMessage = err instanceof Error ? err.message : 'Save failed';
+        renderPage();
+      }
+    }
+
+    // ── Init ──────────────────────────────────────────────────────────────
+
+    async function init() {
+      try {
+        const res = await fetch('/api/monthly-statement');
+        if (!res.ok) throw new Error(`Load failed with ${res.status}`);
+        statement = await res.json();
+      } catch (err) {
+        console.error('Failed to load statement:', err);
+        statement = {
+          meta: { accountNumber: '000000000000', beginningBalance: 0 },
+          transactions: [],
+        };
+      }
+      renderPage();
+    }
+
+    init();
+  </script>
+</body>
+</html>
