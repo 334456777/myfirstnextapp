@@ -90,7 +90,7 @@
 
     .mode-button:disabled { cursor: wait; opacity: 0.72; }
 
-    .editing-button  { border: 1px solid var(--blue); color: var(--blue); }
+    .editing-button   { border: 1px solid var(--blue); color: var(--blue); }
     .read-only-button { border: 1px solid #999; color: var(--text-dim); }
 
     /* ── Statement card ──────────────────────────────────────────────────── */
@@ -114,9 +114,11 @@
       gap: 2px;
     }
 
-    .meta-value  { font-weight: 700; }
-    .period-line { margin-bottom: 2px; }
+    .period-line  { margin-bottom: 2px; }
     .balance-line { margin-top: 2px; }
+
+    /* Account / balance fields. Width is set per-value by JS. */
+    .meta-input { text-align: right; font-weight: 700; }
 
     /* ── Inline inputs ───────────────────────────────────────────────────── */
     .cell-input {
@@ -144,8 +146,7 @@
       background: #ffedd5;
     }
 
-    .cell-text { display: block; }
-    .tabular   { font-variant-numeric: tabular-nums; }
+    .tabular { font-variant-numeric: tabular-nums; }
 
     /* ── Section header ──────────────────────────────────────────────────── */
     .section-header {
@@ -209,15 +210,13 @@
       white-space: nowrap;
     }
 
-    .amount-read-only {
-      display: inline-flex;
-      align-items: baseline;
-    }
-
-    .amount-value {
+    /* Width is shared across the column by JS so the figures line up. */
+    .amount-input {
       display: inline-block;
       text-align: right;
     }
+
+    .desc-input { width: 100%; }
 
     .delete-button {
       display: flex;
@@ -232,7 +231,7 @@
     }
 
     .delete-button:hover,
-    .delete-button:focus-visible      { color: #dc2626; }
+    .delete-button:focus-visible { color: #dc2626; }
 
     .row-group:hover .delete-button,
     .row-group:hover .drag-handle,
@@ -253,7 +252,7 @@
 
     .drag-handle:hover { color: var(--blue); }
 
-    .row-group.dragging { opacity: 0.4; }
+    .row-group.dragging        { opacity: 0.4; }
     .row-group.drag-over-above { border-top: 2px solid var(--blue); }
     .row-group.drag-over-below { border-bottom: 2px solid var(--blue); }
 
@@ -320,7 +319,7 @@
     }
 
     /* ── Read-only mode ──────────────────────────────────────────────────── */
-    /* Keep table cells visible to preserve column widths, hide their contents. */
+    /* Keep table cells in the layout to preserve column widths, hide contents. */
     .is-readonly .edit-only { visibility: hidden; }
     .is-readonly td.edit-only,
     .is-readonly th.edit-only { visibility: visible; }
@@ -373,7 +372,7 @@
       <div class="toolbar no-print">
         <span id="el-status" class="status" role="status" aria-live="polite"></span>
         <button type="button" id="btn-mode" class="mode-button editing-button">
-          <span id="mode-icon"><svg xmlns="http://www.w3.org/2000/svg" width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 20h9"/><path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z"/></svg></span>
+          <span id="mode-icon" aria-hidden="true"></span>
           <span id="mode-text">EDITING</span>
         </button>
       </div>
@@ -383,15 +382,15 @@
 
         <div class="meta">
           <div class="period-line">
-            <span id="period-start">__PERIOD_START__</span> through <span id="period-end">__PERIOD_END__</span>
+            <span id="period-start"></span> through <span id="period-end"></span>
           </div>
           <div class="meta-line">
             <label for="inp-account">Primary Account:</label>
-            <input id="inp-account" class="cell-input" style="width:14ch;text-align:right;font-weight:700">
+            <input id="inp-account" class="cell-input meta-input">
           </div>
           <div class="meta-line balance-line">
             <label for="inp-balance">Beginning Balance: ¥</label>
-            <input id="inp-balance" type="text" inputmode="decimal" class="cell-input tabular" style="width:4ch;text-align:right;font-weight:700">
+            <input id="inp-balance" type="text" inputmode="decimal" class="cell-input meta-input tabular">
           </div>
         </div>
 
@@ -435,7 +434,7 @@
           <div class="allowance-summary">
             <div id="el-daily" class="daily-amount tabular"></div>
             <div class="allowance-caption">
-              AVAILABLE PER DAY · <span id="days-count">__DAYS_COUNT__</span> DAYS IN <span id="month-name">__MONTH_NAME__</span>
+              AVAILABLE PER DAY · <span id="days-count"></span> DAYS IN <span id="month-name"></span>
             </div>
             <div id="el-math" class="allowance-math"></div>
           </div>
@@ -447,503 +446,467 @@
     </div>
   </main>
 
-  <script id="initial-data">window.__INITIAL_DATA__ = __DATA_PLACEHOLDER__;</script>
+  <!-- Row template: cloned once per transaction by the script below. -->
+  <template id="row-template">
+    <tr class="row-group" draggable="true">
+      <td class="edit-only no-print col-grip">
+        <button type="button" class="drag-handle" aria-label="Drag or press Up/Down to reorder">
+          <svg xmlns="http://www.w3.org/2000/svg" width="12" height="12" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="9" cy="5" r="1.5"/><circle cx="15" cy="5" r="1.5"/><circle cx="9" cy="12" r="1.5"/><circle cx="15" cy="12" r="1.5"/><circle cx="9" cy="19" r="1.5"/><circle cx="15" cy="19" r="1.5"/></svg>
+        </button>
+      </td>
+      <td>
+        <input class="cell-input desc-input" data-field="desc" aria-label="Expense description">
+      </td>
+      <td class="amount-cell tabular">
+        <span aria-hidden="true">¥</span>
+        <input class="cell-input amount-input tabular" inputmode="decimal" data-field="amount" aria-label="Expense amount in yen">
+      </td>
+      <td class="delete-cell edit-only no-print col-action">
+        <button type="button" class="delete-button" data-action="delete" aria-label="Delete row" title="Delete row">
+          <svg xmlns="http://www.w3.org/2000/svg" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 6h18"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6"/><path d="M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/><line x1="10" x2="10" y1="11" y2="17"/><line x1="14" x2="14" y1="11" y2="17"/></svg>
+        </button>
+      </td>
+    </tr>
+  </template>
+
+  <!-- Server-injected initial state (type=application/json → inert data, not executed). -->
+  <script id="initial-state" type="application/json">__INITIAL_STATE__</script>
+
   <script>
     'use strict';
 
-    // ── SVG icons ──────────────────────────────────────────────────────────
+    (() => {
+      // ── Runtime-toggled icons (static icons live in the markup above) ────────
+      const ICON_EDIT = '<svg xmlns="http://www.w3.org/2000/svg" width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 20h9"/><path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z"/></svg>';
+      const ICON_EYE  = '<svg xmlns="http://www.w3.org/2000/svg" width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg>';
 
-    const ICON_EDIT = '<svg xmlns="http://www.w3.org/2000/svg" width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 20h9"/><path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z"/></svg>';
-    const ICON_EYE  = '<svg xmlns="http://www.w3.org/2000/svg" width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg>';
-    const ICON_TRASH = '<svg xmlns="http://www.w3.org/2000/svg" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 6h18"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6"/><path d="M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/><line x1="10" x2="10" y1="11" y2="17"/><line x1="14" x2="14" y1="11" y2="17"/></svg>';
-    const ICON_GRIP = '<svg xmlns="http://www.w3.org/2000/svg" width="12" height="12" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="9" cy="5" r="1.5"/><circle cx="15" cy="5" r="1.5"/><circle cx="9" cy="12" r="1.5"/><circle cx="15" cy="12" r="1.5"/><circle cx="9" cy="19" r="1.5"/><circle cx="15" cy="19" r="1.5"/></svg>';
+      // ── DOM helpers ───────────────────────────────────────────────────────────
+      const $  = (id) => document.getElementById(id);
+      const $$ = (selector, root = document) => Array.from(root.querySelectorAll(selector));
+      const rowTemplate = $('row-template');
 
-    // ── State ──────────────────────────────────────────────────────────────
+      // ── Single source of truth ──────────────────────────────────────────────────
+      // ui.mode: 'editing' | 'readonly'   ui.save: 'idle' | 'saving' | 'saved' | 'error'
+      const state = {
+        meta: { accountNumber: '', beginningBalance: 0 },
+        transactions: [],
+        period: { start: '', end: '', days: 0, monthLabel: '' },
+        updatedAt: null,
+        ui: { mode: 'editing', save: 'idle', error: '' },
+      };
 
-    let statement = null;
-    let isEditing = true;
-    let saveState = 'idle';
-    let errorMessage = '';
+      // ── Number / currency ─────────────────────────────────────────────────────────
+      const num = (v) => Number(v) || 0;
+      const yen = (v) => '¥' + Math.trunc(num(v)).toLocaleString('en-US');
 
-    // Period labels (period-start/end, days-count, month-name) are server-injected.
-    // Only `days` is needed client-side, for dailyAllow().
-    const month = (() => {
-      const now  = new Date();
-      const last = new Date(now.getFullYear(), now.getMonth() + 1, 0);
-      return { days: last.getDate() };
-    })();
-
-    // ── DOM helper ─────────────────────────────────────────────────────────
-
-    const $ = (id) => document.getElementById(id);
-    const setInputsReadOnly = (readOnly) => {
-      document.querySelectorAll('#app-root input').forEach(inp => { inp.readOnly = readOnly; });
-    };
-
-    // ── Pure helpers ───────────────────────────────────────────────────────
-
-    const safeNum = (v) => Number(v) || 0;
-    const safeInt = (v) => Math.trunc(safeNum(v));
-    const currency = (v) => '¥' + safeInt(v).toLocaleString('en-US');
-    const cleanDecimalInput = (value) => {
-      const cleaned = value.replace(/[^\d.]/g, '');
-      const firstDot = cleaned.indexOf('.');
-      if (firstDot === -1) return cleaned;
-      return cleaned.slice(0, firstDot + 1) + cleaned.slice(firstDot + 1).replace(/\./g, '');
-    };
-    const markDirty = () => { saveState = 'idle'; };
-
-    const flagInvalidDecimal = (el, raw, clean) => {
-      if (raw !== clean) {
-        el.setAttribute('aria-invalid', 'true');
-        el.title = 'Only digits and a decimal point are allowed';
-      } else {
-        el.removeAttribute('aria-invalid');
-        el.removeAttribute('title');
+      // Strip to digits plus a single leading decimal point.
+      function cleanDecimal(value) {
+        const cleaned = value.replace(/[^\d.]/g, '');
+        const dot = cleaned.indexOf('.');
+        return dot === -1 ? cleaned : cleaned.slice(0, dot + 1) + cleaned.slice(dot + 1).replace(/\./g, '');
       }
-    };
 
-    // ── Derived values ─────────────────────────────────────────────────────
+      // ── Derived values (pure) ──────────────────────────────────────────────────────
+      function derived() {
+        const total = state.transactions.reduce((sum, t) => sum + num(t.amount), 0);
+        const net   = num(state.meta.beginningBalance) - total;
+        const daily = state.period.days > 0 ? net / state.period.days : 0;
+        return { total, net, daily };
+      }
 
-    const total        = () => (statement?.transactions ?? []).reduce((s, t) => s + safeNum(t.amount), 0);
-    const netAvailable = () => safeNum(statement?.meta?.beginningBalance) - total();
-    const dailyAllow   = () => month.days > 0 ? netAvailable() / month.days : 0;
-    const nextId       = () => Math.max(0, ...(statement?.transactions ?? []).map(t => t.id)) + 1;
+      const nextId = () => Math.max(0, ...state.transactions.map((t) => t.id)) + 1;
 
-    const amountInputWidth = () => {
-      // Prefer live DOM values so intermediate states like "12." count toward width;
-      // fall back to state for the first render before inputs exist.
-      const inputs = document.querySelectorAll('[data-field="amount"]');
-      const lengths = inputs.length
-        ? Array.from(inputs).map(i => i.value.length)
-        : (statement?.transactions ?? []).map(t => String(t.amount ?? '').length);
-      if (!lengths.length) return '5ch';
-      return `${Math.max(...lengths, 4) + 1}ch`;
-    };
+      // ── Auto-sizing inputs ──────────────────────────────────────────────────────────
+      const fitWidth = (input, { min = 1, pad = 0 } = {}) => {
+        input.style.width = `${Math.max(min, input.value.length + pad)}ch`;
+      };
 
-    const syncAmountWidths = () => {
-      const w = amountInputWidth();
-      document.querySelectorAll('[data-field="amount"]').forEach(inp => { inp.style.width = w; });
-    };
+      // The amount column shares one width so the ¥ figures stay right-aligned.
+      function syncAmountWidths() {
+        const inputs = $$('[data-field="amount"]');
+        if (!inputs.length) return;
+        const width = `${Math.max(4, ...inputs.map((i) => i.value.length)) + 1}ch`;
+        inputs.forEach((i) => { i.style.width = width; });
+      }
 
-    const mathLine = (balance, ttl, net, days) =>
-      `(${currency(balance)} − ${currency(ttl)}) ÷ ${days} = ${currency(net)} ÷ ${days}`;
+      // Highlight an input when characters had to be stripped.
+      function flagInvalid(input, raw, clean) {
+        if (raw !== clean) {
+          input.setAttribute('aria-invalid', 'true');
+          input.title = 'Only digits and a decimal point are allowed';
+        } else {
+          input.removeAttribute('aria-invalid');
+          input.removeAttribute('title');
+        }
+      }
 
-    // ── Populate form with data ────────────────────────────────────────────
+      // ── Render: each function owns one region and reads only from `state` ──────────
 
-    function populateForm() {
-      const meta = statement?.meta ?? { accountNumber: '000000000000', beginningBalance: 0 };
+      function renderPeriod() {
+        $('period-start').textContent = state.period.start;
+        $('period-end').textContent   = state.period.end;
+        $('days-count').textContent   = String(state.period.days);
+        $('month-name').textContent   = state.period.monthLabel;
+      }
 
-      // Fallback: if server didn't replace period placeholders (older server,
-      // raw file access, etc.), fill them client-side instead of leaving __X__.
-      if ($('period-start').textContent.startsWith('__')) {
+      function renderMeta() {
+        const account = $('inp-account');
+        account.value = state.meta.accountNumber;
+        fitWidth(account, { min: 3, pad: 2 });
+
+        const balance = $('inp-balance');
+        balance.value = state.meta.beginningBalance;
+        fitWidth(balance, { min: 1 });
+      }
+
+      // Rebuild every row. Called only on structural change (load, add, delete, reorder).
+      function renderRows() {
+        const editable = state.ui.mode === 'editing';
+        const fragment = document.createDocumentFragment();
+
+        for (const tx of state.transactions) {
+          const row = rowTemplate.content.firstElementChild.cloneNode(true);
+          row.dataset.id = tx.id;
+
+          const desc = row.querySelector('[data-field="desc"]');
+          desc.value = tx.desc;
+          desc.dataset.id = tx.id;
+          desc.readOnly = !editable;
+
+          const amount = row.querySelector('[data-field="amount"]');
+          amount.value = tx.amount;
+          amount.dataset.id = tx.id;
+          amount.readOnly = !editable;
+
+          fragment.appendChild(row);
+        }
+
+        $('tbody').replaceChildren(fragment);
+        syncAmountWidths();
+      }
+
+      // Refresh the derived figures. Cheap; called on every value change.
+      function renderTotals() {
+        const { total, net, daily } = derived();
+        const { days } = state.period;
+        $('el-total').textContent = yen(total);
+        $('el-daily').textContent = yen(daily);
+        $('el-math').textContent =
+          `(${yen(state.meta.beginningBalance)} − ${yen(total)}) ÷ ${days} = ${yen(net)} ÷ ${days}`;
+      }
+
+      // Mode button + read-only affordances.
+      function renderChrome() {
+        const editing = state.ui.mode === 'editing';
+        const saving  = state.ui.save === 'saving';
+
+        $('mode-icon').innerHTML   = editing ? ICON_EDIT : ICON_EYE;
+        $('mode-text').textContent = saving ? 'SAVING' : editing ? 'EDITING' : 'READ ONLY';
+
+        const button = $('btn-mode');
+        button.className = `mode-button ${editing ? 'editing-button' : 'read-only-button'}`;
+        button.disabled = saving;
+
+        $('app-root').classList.toggle('is-readonly', !editing);
+        $$('#app-root input').forEach((input) => { input.readOnly = !editing; });
+      }
+
+      function renderStatus() {
+        const { save, error } = state.ui;
+        const isError = save === 'error';
+
+        let text = '';
+        if (save === 'saving') text = 'Saving…';
+        else if (save === 'saved' && state.updatedAt) text = `Saved ${new Date(state.updatedAt).toLocaleString()}`;
+        else if (isError) text = error;
+
+        const el = $('el-status');
+        el.textContent = text;
+        el.className = `status${isError ? ' is-error' : ''}`;
+        el.setAttribute('role', isError ? 'alert' : 'status');
+        el.setAttribute('aria-live', isError ? 'assertive' : 'polite');
+      }
+
+      // ── Mutations ──────────────────────────────────────────────────────────────────
+
+      // Clear a stale "Saved …" / error note the moment the user edits again.
+      function touch() {
+        if (state.ui.save === 'idle' || state.ui.save === 'saving') return;
+        state.ui.save = 'idle';
+        renderStatus();
+      }
+
+      function addRow() {
+        state.transactions.push({ id: nextId(), desc: '', amount: 0 });
+        touch();
+        renderRows();
+        renderTotals();
+        const descInputs = $$('[data-field="desc"]');
+        descInputs[descInputs.length - 1]?.focus();
+      }
+
+      function deleteRow(id) {
+        state.transactions = state.transactions.filter((t) => t.id !== id);
+        touch();
+        renderRows();
+        renderTotals();
+      }
+
+      // Remove the row with `id`, then insert it at `targetIndex` of the now-shorter array.
+      function moveRow(id, targetIndex) {
+        const from = state.transactions.findIndex((t) => t.id === id);
+        if (from === -1 || targetIndex < 0 || targetIndex >= state.transactions.length) return;
+        const [moved] = state.transactions.splice(from, 1);
+        state.transactions.splice(targetIndex, 0, moved);
+        touch();
+        renderRows();
+        renderTotals();
+      }
+
+      async function toggleMode() {
+        if (state.ui.save === 'saving') return;
+        if (state.ui.mode === 'editing') {
+          await save();
+        } else {
+          state.ui = { mode: 'editing', save: 'idle', error: '' };
+          renderChrome();
+          renderStatus();
+        }
+      }
+
+      // ── Server I/O ──────────────────────────────────────────────────────────────────
+
+      async function parseStatement(response, action) {
+        if (!response.ok) throw new Error(`${action} failed with status ${response.status}`);
+        let body;
+        try { body = await response.json(); }
+        catch { throw new Error(`${action} failed: invalid JSON response`); }
+        if (!body || typeof body !== 'object' || !body.meta || !Array.isArray(body.transactions)) {
+          throw new Error(`${action} failed: malformed statement response`);
+        }
+        return body;
+      }
+
+      async function save() {
+        const invalid = $$('#app-root input[aria-invalid="true"]');
+        if (invalid.length) {
+          const plural = invalid.length > 1 ? 's' : '';
+          if (!confirm(`${invalid.length} field${plural} still flagged with input warnings. Save anyway?`)) return;
+        }
+
+        state.ui.save = 'saving';
+        renderChrome();
+        renderStatus();
+
+        const payload = {
+          meta: {
+            accountNumber:    state.meta.accountNumber,
+            beginningBalance: num(state.meta.beginningBalance),
+          },
+          transactions: state.transactions.map((t) => ({ id: t.id, desc: t.desc, amount: num(t.amount) })),
+        };
+
+        try {
+          const response = await fetch('/api/monthly-statement', {
+            method: 'PUT',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(payload),
+          });
+          const saved = await parseStatement(response, 'Save');
+          state.meta         = saved.meta;
+          state.transactions = saved.transactions;
+          state.updatedAt    = saved.updatedAt ?? null;
+          state.ui = { mode: 'readonly', save: 'saved', error: '' };
+          renderRows();
+          renderTotals();
+          renderChrome();
+          renderStatus();
+        } catch (err) {
+          state.ui.save = 'error';
+          state.ui.error = err instanceof Error ? err.message : 'Save failed';
+          renderChrome();
+          renderStatus();
+        }
+      }
+
+      // ── Events (delegated from stable containers) ────────────────────────────────────
+
+      const midpointAbove = (event, row) =>
+        event.clientY < row.getBoundingClientRect().top + row.offsetHeight / 2;
+
+      // Final insertion index for a drop, in the array *after* the dragged row is removed.
+      function dropIndex(draggedId, targetId, above) {
+        const from = state.transactions.findIndex((t) => t.id === draggedId);
+        const to   = state.transactions.findIndex((t) => t.id === targetId);
+        const base = to > from ? to - 1 : to;
+        return above ? base : base + 1;
+      }
+
+      function attachEvents() {
+        $('btn-mode').addEventListener('click', toggleMode);
+        $('btn-add').addEventListener('click', addRow);
+
+        $('inp-account').addEventListener('input', (e) => {
+          state.meta.accountNumber = e.target.value;
+          fitWidth(e.target, { min: 3, pad: 2 });
+          touch();
+        });
+
+        $('inp-balance').addEventListener('input', (e) => {
+          const clean = cleanDecimal(e.target.value);
+          flagInvalid(e.target, e.target.value, clean);
+          state.meta.beginningBalance = clean === '' ? 0 : Number(clean);
+          fitWidth(e.target, { min: 1 });
+          renderTotals();
+          touch();
+        });
+
+        const tbody = $('tbody');
+
+        tbody.addEventListener('input', (e) => {
+          const input = e.target;
+          const id    = Number(input.dataset.id);
+          const field = input.dataset.field;
+          if (!id || !field) return;
+          const tx = state.transactions.find((t) => t.id === id);
+          if (!tx) return;
+
+          if (field === 'desc') {
+            tx.desc = input.value;
+          } else if (field === 'amount') {
+            const clean = cleanDecimal(input.value);
+            flagInvalid(input, input.value, clean);
+            tx.amount = clean === '' ? 0 : Number(clean);
+            renderTotals();
+            syncAmountWidths();
+          }
+          touch();
+        });
+
+        tbody.addEventListener('click', (e) => {
+          const button = e.target.closest('[data-action="delete"]');
+          if (button) deleteRow(Number(button.closest('.row-group').dataset.id));
+        });
+
+        // Drag-and-drop reordering.
+        let draggedId = null;
+        const clearMarkers = () =>
+          $$('.drag-over-above, .drag-over-below', tbody).forEach((r) =>
+            r.classList.remove('drag-over-above', 'drag-over-below'));
+
+        tbody.addEventListener('dragstart', (e) => {
+          if (state.ui.mode !== 'editing') { e.preventDefault(); return; }
+          const row = e.target.closest('.row-group');
+          if (!row) return;
+          draggedId = Number(row.dataset.id);
+          row.classList.add('dragging');
+          e.dataTransfer.effectAllowed = 'move';
+        });
+
+        tbody.addEventListener('dragover', (e) => {
+          e.preventDefault();
+          e.dataTransfer.dropEffect = 'move';
+          const row = e.target.closest('.row-group');
+          if (!row || Number(row.dataset.id) === draggedId) return;
+          clearMarkers();
+          row.classList.add(midpointAbove(e, row) ? 'drag-over-above' : 'drag-over-below');
+        });
+
+        tbody.addEventListener('dragleave', (e) => {
+          e.target.closest('.row-group')?.classList.remove('drag-over-above', 'drag-over-below');
+        });
+
+        tbody.addEventListener('drop', (e) => {
+          e.preventDefault();
+          const row = e.target.closest('.row-group');
+          if (!row || draggedId == null) return;
+          const targetId = Number(row.dataset.id);
+          if (targetId !== draggedId) {
+            moveRow(draggedId, dropIndex(draggedId, targetId, midpointAbove(e, row)));
+          }
+        });
+
+        tbody.addEventListener('dragend', () => {
+          draggedId = null;
+          $$('.dragging', tbody).forEach((r) => r.classList.remove('dragging'));
+          clearMarkers();
+        });
+
+        // Keyboard reordering — Up/Down on a focused drag handle.
+        tbody.addEventListener('keydown', (e) => {
+          const handle = e.target.closest('.drag-handle');
+          if (!handle || state.ui.mode !== 'editing') return;
+          if (e.key !== 'ArrowUp' && e.key !== 'ArrowDown') return;
+          e.preventDefault();
+
+          const id    = Number(handle.closest('.row-group').dataset.id);
+          const index = state.transactions.findIndex((t) => t.id === id);
+          moveRow(id, index + (e.key === 'ArrowUp' ? -1 : 1));
+          tbody.querySelector(`.row-group[data-id="${id}"] .drag-handle`)?.focus();
+        });
+      }
+
+      // ── Bootstrap ──────────────────────────────────────────────────────────────────
+
+      // Client-side period, used only when the page wasn't server-rendered with one.
+      function clientPeriod() {
         const now   = new Date();
         const first = new Date(now.getFullYear(), now.getMonth(), 1);
         const last  = new Date(now.getFullYear(), now.getMonth() + 1, 0);
-        const fmt   = (d) => d.toLocaleDateString('en-US', { month: 'long', day: 'numeric', year: 'numeric' });
-        $('period-start').textContent = fmt(first);
-        $('period-end').textContent   = fmt(last);
-        $('days-count').textContent   = last.getDate();
-        $('month-name').textContent   = first.toLocaleDateString('en-US', { month: 'long', year: 'numeric' }).toUpperCase();
+        const fullDate = (d) => d.toLocaleDateString('en-US', { month: 'long', day: 'numeric', year: 'numeric' });
+        return {
+          start: fullDate(first),
+          end: fullDate(last),
+          days: last.getDate(),
+          monthLabel: first.toLocaleDateString('en-US', { month: 'long', year: 'numeric' }).toUpperCase(),
+        };
       }
 
-      const acctInput = $('inp-account');
-      acctInput.value = meta.accountNumber;
-      acctInput.style.width = `${Math.max(String(meta.accountNumber).length + 2, 3)}ch`;
-
-      const balInput = $('inp-balance');
-      balInput.value = meta.beginningBalance;
-      balInput.style.width = `${Math.max(String(meta.beginningBalance).length, 1)}ch`;
-
-      renderTbody();
-      updateDerived();
-    }
-
-    // ── Render tbody rows ──────────────────────────────────────────────────
-
-    function cellGrip() {
-      const td = document.createElement('td');
-      td.className = 'edit-only no-print col-grip';
-
-      const grip = document.createElement('button');
-      grip.type = 'button';
-      grip.className = 'drag-handle';
-      grip.setAttribute('aria-label', 'Drag or press Up/Down to reorder');
-      grip.innerHTML = ICON_GRIP;
-      td.appendChild(grip);
-
-      return td;
-    }
-
-    function cellDesc(t) {
-      const td = document.createElement('td');
-
-      const inp = document.createElement('input');
-      inp.className = 'cell-input';
-      inp.value = t.desc;
-      inp.style.width = '100%';
-      inp.setAttribute('aria-label', 'Expense description');
-      inp.dataset.id = t.id;
-      inp.dataset.field = 'desc';
-      if (!isEditing) inp.readOnly = true;
-      td.appendChild(inp);
-
-      return td;
-    }
-
-    function cellAmount(t, iw) {
-      const td = document.createElement('td');
-      td.className = 'amount-cell tabular';
-
-      const yen = document.createElement('span');
-      yen.textContent = '¥';
-      td.appendChild(yen);
-
-      const inp = document.createElement('input');
-      inp.className = 'cell-input tabular';
-      inp.inputMode = 'decimal';
-      inp.setAttribute('aria-label', 'Expense amount in yen');
-      inp.value = t.amount;
-      inp.dataset.id = t.id;
-      inp.dataset.field = 'amount';
-      inp.style.cssText = `width:${iw};text-align:right;display:inline-block`;
-      if (!isEditing) inp.readOnly = true;
-      td.appendChild(inp);
-
-      return td;
-    }
-
-    function cellDelete(t) {
-      const td = document.createElement('td');
-      td.className = 'delete-cell edit-only no-print col-action';
-
-      const btn = document.createElement('button');
-      btn.type = 'button';
-      btn.className = 'delete-button';
-      btn.dataset.del = t.id;
-      btn.setAttribute('aria-label', 'Delete row');
-      btn.title = 'Delete row';
-      btn.innerHTML = ICON_TRASH;
-      td.appendChild(btn);
-
-      return td;
-    }
-
-    function createRowEl(t, iw) {
-      const tr = document.createElement('tr');
-      tr.className = 'row-group';
-      tr.draggable = true;
-      tr.dataset.id = t.id;
-
-      tr.append(cellGrip(), cellDesc(t), cellAmount(t, iw), cellDelete(t));
-      return tr;
-    }
-
-    function renderTbody() {
-      const tbody = $('tbody');
-      tbody.textContent = '';
-
-      const txs = statement?.transactions ?? [];
-      const iw = amountInputWidth();
-
-      for (const t of txs) {
-        tbody.appendChild(createRowEl(t, iw));
-      }
-    }
-
-    // ── Update derived numbers ─────────────────────────────────────────────
-
-    function updateDerived() {
-      const ttl   = total();
-      const net   = netAvailable();
-      const daily = dailyAllow();
-      const bal   = statement?.meta?.beginningBalance ?? 0;
-
-      $('el-total').textContent = currency(ttl);
-      $('el-daily').textContent = currency(daily);
-      $('el-math').textContent  = mathLine(bal, ttl, net, month.days);
-    }
-
-    // ── Mode & status UI ───────────────────────────────────────────────────
-
-    function updateModeButton() {
-      const btn  = $('btn-mode');
-      const icon = $('mode-icon');
-      const text = $('mode-text');
-      const root = $('app-root');
-
-      icon.innerHTML = isEditing ? ICON_EDIT : ICON_EYE;
-      text.textContent = saveState === 'saving' ? 'SAVING' : isEditing ? 'EDITING' : 'READ ONLY';
-      btn.className = `mode-button ${isEditing ? 'editing-button' : 'read-only-button'}`;
-      btn.disabled = saveState === 'saving';
-
-      root.classList.toggle('is-readonly', !isEditing);
-    }
-
-    function updateStatus() {
-      const el = $('el-status');
-
-      let text = '';
-      if (saveState === 'saving')                         text = 'Saving…';
-      else if (saveState === 'saved' && statement?.updatedAt) text = `Saved ${new Date(statement.updatedAt).toLocaleString()}`;
-      else if (saveState === 'error')                     text = errorMessage;
-
-      el.textContent = text;
-      el.className = `status${saveState === 'error' ? ' is-error' : ''}`;
-      el.setAttribute('role', saveState === 'error' ? 'alert' : 'status');
-      el.setAttribute('aria-live', saveState === 'error' ? 'assertive' : 'polite');
-    }
-
-    // ── Actions ────────────────────────────────────────────────────────────
-
-    function addRow() {
-      if (!statement) return;
-      statement.transactions.push({ id: nextId(), desc: '', amount: 0 });
-      markDirty();
-      renderTbody();
-      const inputs = document.querySelectorAll('[data-field="desc"]');
-      if (inputs.length) inputs[inputs.length - 1].focus();
-    }
-
-    function deleteRow(id) {
-      if (!statement) return;
-      statement.transactions = statement.transactions.filter(t => t.id !== id);
-      markDirty();
-      renderTbody();
-      updateDerived();
-    }
-
-    async function toggleMode() {
-      if (saveState === 'saving') return;
-
-      if (isEditing) {
-        await saveStatement();
-      } else {
-        markDirty();
-        isEditing = true;
-        setInputsReadOnly(false);
-        updateModeButton();
-        updateStatus();
-      }
-    }
-
-    // ── API ────────────────────────────────────────────────────────────────
-
-    async function parseStatementResponse(res, action) {
-      if (!res.ok) throw new Error(`${action} failed with status ${res.status}`);
-      let body;
-      try { body = await res.json(); } catch { throw new Error(`${action} failed: invalid JSON response`); }
-      if (!body || typeof body !== 'object' || !body.meta || !Array.isArray(body.transactions)) {
-        throw new Error(`${action} failed: malformed statement response`);
-      }
-      return body;
-    }
-
-    async function saveStatement() {
-      const invalids = document.querySelectorAll('#app-root input[aria-invalid="true"]');
-      if (invalids.length > 0) {
-        const plural = invalids.length > 1 ? 's' : '';
-        const ok = confirm(`${invalids.length} field${plural} still flagged with input warnings. Save anyway?`);
-        if (!ok) return;
+      function readInjectedState() {
+        const el = $('initial-state');
+        const text = el?.textContent.trim();
+        if (!text || text === '__INITIAL_STATE__') return null; // placeholder wasn't replaced
+        try { return JSON.parse(text); } catch { return null; }
       }
 
-      saveState = 'saving';
-      updateModeButton();
-      updateStatus();
-
-      const payload = {
-        meta: {
-          accountNumber:    statement.meta.accountNumber,
-          beginningBalance: safeNum(statement.meta.beginningBalance),
-        },
-        transactions: statement.transactions.map(t => ({
-          id: t.id, desc: t.desc, amount: safeNum(t.amount),
-        })),
-      };
-
-      try {
-        const res = await fetch('/api/monthly-statement', {
-          method: 'PUT',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify(payload),
-        });
-        statement = await parseStatementResponse(res, 'Save');
-        saveState = 'saved';
-        isEditing = false;
-        setInputsReadOnly(true);
-        updateModeButton();
-        updateStatus();
-      } catch (err) {
-        saveState = 'error';
-        errorMessage = err instanceof Error ? err.message : 'Save failed';
-        updateModeButton();
-        updateStatus();
-      }
-    }
-
-    // ── Attach listeners (once) ────────────────────────────────────────────
-
-    function attachListeners() {
-      $('btn-mode').addEventListener('click', toggleMode);
-      $('btn-add').addEventListener('click', addRow);
-
-      $('inp-account').addEventListener('input', (e) => {
-        if (!statement) return;
-        statement.meta.accountNumber = e.target.value;
-        markDirty();
-        e.target.style.width = `${Math.max(e.target.value.length + 2, 3)}ch`;
-      });
-
-      $('inp-balance').addEventListener('input', (e) => {
-        if (!statement) return;
-        const raw   = e.target.value;
-        const clean = cleanDecimalInput(raw);
-        flagInvalidDecimal(e.target, raw, clean);
-        statement.meta.beginningBalance = clean === '' ? 0 : Number(clean);
-        markDirty();
-        e.target.style.width = `${Math.max((clean || '0').length, 1)}ch`;
-        updateDerived();
-      });
-
-      // Event delegation for transaction rows
-      $('tbody').addEventListener('input', (e) => {
-        const el    = e.target;
-        const id    = Number(el.dataset.id);
-        const field = el.dataset.field;
-        if (!id || !field || !statement) return;
-
-        const tx = statement.transactions.find(t => t.id === id);
-        if (!tx) return;
-
-        markDirty();
-        if (field === 'desc') {
-          tx.desc = el.value;
-        } else if (field === 'amount') {
-          const raw   = el.value;
-          const clean = cleanDecimalInput(raw);
-          flagInvalidDecimal(el, raw, clean);
-          tx.amount = clean === '' ? '' : Number(clean);
-          updateDerived();
-          syncAmountWidths();
+      async function loadInitial() {
+        const injected = readInjectedState();
+        if (injected) {
+          return { ...injected, period: injected.period ?? clientPeriod() };
         }
-      });
-
-      $('tbody').addEventListener('click', (e) => {
-        const btn = e.target.closest('[data-del]');
-        if (!btn || !statement) return;
-        deleteRow(Number(btn.dataset.del));
-      });
-
-      // Drag-and-drop reordering
-      let dragId = null;
-
-      $('tbody').addEventListener('dragstart', (e) => {
-        if (!isEditing) { e.preventDefault(); return; }
-        const row = e.target.closest('.row-group');
-        if (!row) return;
-        dragId = Number(row.dataset.id);
-        row.classList.add('dragging');
-        e.dataTransfer.effectAllowed = 'move';
-      });
-
-      $('tbody').addEventListener('dragover', (e) => {
-        e.preventDefault();
-        e.dataTransfer.dropEffect = 'move';
-        const row = e.target.closest('.row-group');
-        if (!row || Number(row.dataset.id) === dragId) return;
-        const mid = row.getBoundingClientRect().top + row.offsetHeight / 2;
-        const above = e.clientY < mid;
-        $('tbody').querySelectorAll('.drag-over-above,.drag-over-below').forEach(r => {
-          r.classList.remove('drag-over-above', 'drag-over-below');
-        });
-        row.classList.add(above ? 'drag-over-above' : 'drag-over-below');
-      });
-
-      $('tbody').addEventListener('dragleave', (e) => {
-        const row = e.target.closest('.row-group');
-        if (row) row.classList.remove('drag-over-above', 'drag-over-below');
-      });
-
-      $('tbody').addEventListener('drop', (e) => {
-        e.preventDefault();
-        const row = e.target.closest('.row-group');
-        if (!row || dragId == null || !statement) return;
-        const targetId = Number(row.dataset.id);
-        if (targetId === dragId) return;
-
-        const mid = row.getBoundingClientRect().top + row.offsetHeight / 2;
-        const above = e.clientY < mid;
-
-        const txs = statement.transactions;
-        const fromIdx = txs.findIndex(t => t.id === dragId);
-        const toIdx   = txs.findIndex(t => t.id === targetId);
-        if (fromIdx < 0 || toIdx < 0) return;
-
-        const [moved] = txs.splice(fromIdx, 1);
-        const targetNewIdx = fromIdx < toIdx ? toIdx - 1 : toIdx;
-        txs.splice(above ? targetNewIdx : targetNewIdx + 1, 0, moved);
-        markDirty();
-        renderTbody();
-        updateDerived();
-      });
-
-      $('tbody').addEventListener('dragend', () => {
-        dragId = null;
-        $('tbody').querySelectorAll('.dragging,.drag-over-above,.drag-over-below').forEach(r => {
-          r.classList.remove('dragging', 'drag-over-above', 'drag-over-below');
-        });
-      });
-
-      // Keyboard reordering — Up/Down on a focused drag handle moves the row.
-      $('tbody').addEventListener('keydown', (e) => {
-        const handle = e.target.closest('.drag-handle');
-        if (!handle || !isEditing || !statement) return;
-        if (e.key !== 'ArrowUp' && e.key !== 'ArrowDown') return;
-        e.preventDefault();
-
-        const row = handle.closest('.row-group');
-        if (!row) return;
-        const id = Number(row.dataset.id);
-        const txs = statement.transactions;
-        const idx = txs.findIndex(t => t.id === id);
-        const newIdx = idx + (e.key === 'ArrowUp' ? -1 : 1);
-        if (newIdx < 0 || newIdx >= txs.length) return;
-
-        const [moved] = txs.splice(idx, 1);
-        txs.splice(newIdx, 0, moved);
-        markDirty();
-        renderTbody();
-        updateDerived();
-
-        $('tbody').querySelector(`.row-group[data-id="${id}"] .drag-handle`)?.focus();
-      });
-    }
-
-    // ── Init ───────────────────────────────────────────────────────────────
-
-    async function init() {
-      if (window.__INITIAL_DATA__) {
-        statement = window.__INITIAL_DATA__;
-      } else {
+        // Fallback: page wasn't server-injected — fetch the data instead.
         try {
-          const res = await fetch('/api/monthly-statement');
-          statement = await parseStatementResponse(res, 'Load');
+          const response = await fetch('/api/monthly-statement');
+          const data = await parseStatement(response, 'Load');
+          return { ...data, period: clientPeriod() };
         } catch (err) {
           console.error('Failed to load statement:', err);
-          statement = {
+          return {
             meta: { accountNumber: '000000000000', beginningBalance: 0 },
             transactions: [],
+            period: clientPeriod(),
           };
         }
       }
 
-      attachListeners();
-      populateForm();
-      updateModeButton();
-      updateStatus();
-    }
+      async function init() {
+        const loaded = await loadInitial();
+        state.meta         = loaded.meta;
+        state.transactions = loaded.transactions;
+        state.period       = loaded.period;
+        state.updatedAt    = loaded.updatedAt ?? null;
 
-    init();
+        renderPeriod();
+        renderMeta();
+        renderRows();
+        renderTotals();
+        renderChrome();
+        renderStatus();
+        attachEvents();
+      }
+
+      init();
+    })();
   </script>
 </body>
 </html>
