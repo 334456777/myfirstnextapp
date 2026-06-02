@@ -1,0 +1,1085 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>天龙人信息汇总</title>
+<style>
+  :root {
+    --bg: #f8fafc;
+    --surface: #ffffff;
+    --surface2: #f1f5f9;
+    --accent: #2563eb;
+    --accent2: #7c3aed;
+    --gold: #d97706;
+    --text: #1e293b;
+    --text-muted: #64748b;
+    --border: #e2e8f0;
+    --danger: #dc2626;
+    --green: #059669;
+  }
+
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+
+  body {
+    background: var(--bg);
+    color: var(--text);
+    font-family: 'PingFang SC', 'Noto Sans SC', 'Microsoft YaHei', sans-serif;
+    line-height: 1.8;
+  }
+
+  /* Header */
+  header {
+    background: linear-gradient(135deg, #eff6ff 0%, #f5f3ff 100%);
+    border-bottom: 1px solid var(--border);
+    padding: 56px 40px 40px;
+    text-align: center;
+    position: relative;
+    overflow: hidden;
+  }
+
+  h1 {
+    font-size: 2.6rem;
+    font-weight: 700;
+    color: #1e40af;
+    margin-bottom: 10px;
+    letter-spacing: 0.04em;
+  }
+
+  .header-sub {
+    color: var(--text-muted);
+    font-size: 0.95rem;
+    letter-spacing: 0.08em;
+  }
+
+  .source-tags {
+    display: flex;
+    gap: 8px;
+    justify-content: center;
+    flex-wrap: wrap;
+    margin-top: 20px;
+  }
+  .source-tag {
+    background: #dbeafe;
+    border: 1px solid #bfdbfe;
+    color: #1d4ed8;
+    padding: 4px 12px;
+    border-radius: 20px;
+    font-size: 0.78rem;
+  }
+
+  /* Nav */
+  nav {
+    background: var(--surface);
+    border-bottom: 1px solid var(--border);
+    padding: 0 40px;
+    position: sticky;
+    top: 0;
+    z-index: 100;
+    display: flex;
+    justify-content: center;
+    gap: 4px;
+    overflow-x: auto;
+    box-shadow: 0 1px 4px rgba(0,0,0,0.06);
+  }
+  nav a {
+    color: var(--text-muted);
+    text-decoration: none;
+    padding: 14px 16px;
+    font-size: 0.88rem;
+    white-space: nowrap;
+    border-bottom: 2px solid transparent;
+    transition: all 0.2s;
+  }
+  nav a:hover {
+    color: var(--accent);
+    border-bottom-color: var(--accent);
+  }
+
+  /* Layout */
+  main {
+    max-width: 1100px;
+    margin: 0 auto;
+    padding: 40px 24px;
+  }
+
+  /* Section */
+  .section {
+    margin-bottom: 48px;
+    scroll-margin-top: 57px;
+  }
+
+  .section-header {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    margin-bottom: 24px;
+    padding-bottom: 12px;
+    border-bottom: 1px solid var(--border);
+  }
+
+  .section-num {
+    background: linear-gradient(135deg, var(--accent), var(--accent2));
+    color: white;
+    width: 36px;
+    height: 36px;
+    border-radius: 8px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 0.85rem;
+    font-weight: 700;
+    flex-shrink: 0;
+  }
+
+  h2 {
+    font-size: 1.5rem;
+    font-weight: 600;
+    color: var(--text);
+  }
+
+  h2 a {
+    color: inherit;
+    text-decoration: none;
+  }
+  h2 a:hover {
+    color: var(--accent);
+  }
+
+  /* Cards */
+  .card {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    padding: 20px 24px;
+    margin-bottom: 16px;
+    box-shadow: 0 1px 3px rgba(0,0,0,0.04);
+  }
+
+  .card-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
+    gap: 16px;
+    margin-bottom: 16px;
+  }
+
+  .card h3 {
+    font-size: 1rem;
+    color: var(--gold);
+    margin-bottom: 8px;
+  }
+
+  .card p, .card li {
+    color: var(--text-muted);
+    font-size: 0.92rem;
+  }
+
+  .card ul {
+    padding-left: 18px;
+  }
+
+  .card li {
+    margin-bottom: 4px;
+  }
+
+  /* Quote blocks */
+  .quote {
+    background: #f8fafc;
+    border-left: 3px solid var(--accent);
+    border-radius: 0 8px 8px 0;
+    padding: 16px 20px;
+    margin: 12px 0;
+    font-size: 0.9rem;
+    color: #334155;
+    position: relative;
+  }
+
+  .quote .speaker {
+    color: var(--accent);
+    font-weight: 600;
+    font-size: 0.82rem;
+    margin-bottom: 4px;
+    display: block;
+  }
+
+  .quote-source {
+    display: inline-block;
+    margin-top: 8px;
+    font-size: 0.75rem;
+    color: var(--text-muted);
+    background: #e2e8f0;
+    padding: 2px 8px;
+    border-radius: 4px;
+  }
+
+  /* Warning / highlight boxes */
+  .box {
+    border-radius: 10px;
+    padding: 16px 20px;
+    margin: 16px 0;
+    font-size: 0.91rem;
+  }
+  .box-warn {
+    background: #fef2f2;
+    border: 1px solid #fecaca;
+    color: #991b1b;
+  }
+  .box-info {
+    background: #eff6ff;
+    border: 1px solid #bfdbfe;
+    color: #1e40af;
+  }
+  .box-neutral {
+    background: #fffbeb;
+    border: 1px solid #fde68a;
+    color: #92400e;
+  }
+
+  .box-title {
+    font-weight: 600;
+    margin-bottom: 6px;
+    font-size: 0.95rem;
+  }
+
+  /* Timeline */
+  .timeline {
+    position: relative;
+    padding-left: 28px;
+  }
+  .timeline::before {
+    content: '';
+    position: absolute;
+    left: 8px;
+    top: 0; bottom: 0;
+    width: 2px;
+    background: linear-gradient(to bottom, var(--accent), var(--accent2));
+    border-radius: 2px;
+  }
+  .timeline-item {
+    position: relative;
+    margin-bottom: 24px;
+  }
+  .timeline-item::before {
+    content: '';
+    position: absolute;
+    left: -24px;
+    top: 6px;
+    width: 10px;
+    height: 10px;
+    background: var(--accent);
+    border-radius: 50%;
+    border: 2px solid var(--bg);
+  }
+  .timeline-item .time {
+    color: var(--accent);
+    font-size: 0.8rem;
+    font-weight: 600;
+    margin-bottom: 4px;
+  }
+  .timeline-item h4 {
+    color: var(--text);
+    font-size: 0.95rem;
+    margin-bottom: 4px;
+  }
+  .timeline-item p {
+    color: var(--text-muted);
+    font-size: 0.88rem;
+  }
+
+  /* Stats */
+  .stat-row {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(180px, 1fr));
+    gap: 12px;
+    margin-bottom: 20px;
+  }
+  .stat {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    padding: 16px;
+    text-align: center;
+    box-shadow: 0 1px 3px rgba(0,0,0,0.04);
+  }
+  .stat-value {
+    font-size: 1.8rem;
+    font-weight: 700;
+    color: #1e40af;
+  }
+  .stat-label {
+    font-size: 0.78rem;
+    color: var(--text-muted);
+    margin-top: 4px;
+  }
+
+  /* Hierarchy */
+  .hierarchy {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    padding: 24px;
+    overflow-x: auto;
+    box-shadow: 0 1px 3px rgba(0,0,0,0.04);
+  }
+  .h-level {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding: 10px 16px;
+    border-radius: 8px;
+    margin-bottom: 8px;
+    font-size: 0.9rem;
+  }
+  .h-1 { background: #fef2f2; border: 1px solid #fecaca; margin-left: 0; }
+  .h-2 { background: #fffbeb; border: 1px solid #fde68a; margin-left: 24px; }
+  .h-3 { background: #eff6ff; border: 1px solid #bfdbfe; margin-left: 48px; }
+  .h-4 { background: #f0fdf4; border: 1px solid #bbf7d0; margin-left: 72px; }
+
+  .h-dot {
+    width: 10px;
+    height: 10px;
+    border-radius: 50%;
+    flex-shrink: 0;
+  }
+  .h-1 .h-dot { background: #dc2626; }
+  .h-2 .h-dot { background: #d97706; }
+  .h-3 .h-dot { background: #2563eb; }
+  .h-4 .h-dot { background: #059669; }
+
+  .h-label {
+    font-weight: 600;
+    flex: 1;
+    color: var(--text);
+  }
+  .h-tag {
+    font-size: 0.72rem;
+    padding: 2px 8px;
+    border-radius: 10px;
+    background: rgba(0,0,0,0.06);
+    color: var(--text-muted);
+  }
+
+  /* Source index */
+  .source-index {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(300px, 1fr));
+    gap: 14px;
+  }
+  .source-card {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    padding: 16px;
+    box-shadow: 0 1px 3px rgba(0,0,0,0.04);
+  }
+  .source-card .title {
+    font-size: 0.92rem;
+    font-weight: 600;
+    color: var(--text);
+    margin-bottom: 6px;
+  }
+  .source-card .meta {
+    font-size: 0.78rem;
+    color: var(--text-muted);
+  }
+  .source-card .count {
+    display: inline-block;
+    background: #dbeafe;
+    color: #1d4ed8;
+    padding: 2px 8px;
+    border-radius: 10px;
+    font-size: 0.75rem;
+    margin-top: 8px;
+  }
+
+  /* Tag */
+  .tag {
+    display: inline-block;
+    background: #f3e8ff;
+    color: #6d28d9;
+    border: 1px solid #ddd6fe;
+    padding: 2px 10px;
+    border-radius: 10px;
+    font-size: 0.75rem;
+    margin: 2px;
+  }
+
+  /* Divider */
+  hr {
+    border: none;
+    border-top: 1px solid var(--border);
+    margin: 32px 0;
+  }
+
+  /* Footer */
+  footer {
+    background: var(--surface);
+    border-top: 1px solid var(--border);
+    padding: 30px 40px;
+    text-align: center;
+    color: var(--text-muted);
+    font-size: 0.83rem;
+  }
+
+  /* Responsive */
+  @media (max-width: 640px) {
+    header { padding: 40px 20px 30px; }
+    h1 { font-size: 1.8rem; }
+    main { padding: 24px 16px; }
+    nav { padding: 0 16px; }
+  }
+</style>
+</head>
+<body>
+
+<div id="top"></div>
+
+<header>
+  <h1>天龙人信息汇总</h1>
+  <p class="header-sub">基于文件夹内多份文献的综合整理 · 2026年6月</p>
+  <div class="source-tags">
+    <span class="source-tag">揭露宇宙</span>
+    <span class="source-tag">负面势力与控制系列</span>
+    <span class="source-tag">科博拉会议汇总</span>
+    <span class="source-tag">Co资讯新手提要</span>
+    <span class="source-tag">揭秘宇宙彩色版</span>
+    <span class="source-tag">展开你的觉醒之旅</span>
+  </div>
+</header>
+
+<nav>
+  <a href="#overview">概述</a>
+  <a href="#appearance">外形特征</a>
+  <a href="#origin">起源历史</a>
+  <a href="#alliance">天龙人联盟</a>
+  <a href="#hierarchy">势力层级</a>
+  <a href="#abilities">能力科技</a>
+  <a href="#humans">与人类关系</a>
+  <a href="#nazis">与纳粹关联</a>
+  <a href="#ai">AI感染</a>
+  <a href="#status">当前现状</a>
+  <a href="#sources">文献来源</a>
+</nav>
+
+<main>
+
+  <!-- 关键数据 -->
+  <div class="stat-row" style="margin-top: 8px; margin-bottom: 40px;">
+    <div class="stat">
+      <div class="stat-value">37.5万</div>
+      <div class="stat-label">在地球居留年数（年）</div>
+    </div>
+    <div class="stat">
+      <div class="stat-value">4.3m</div>
+      <div class="stat-label">皇室成员身高（约14英尺）</div>
+    </div>
+    <div class="stat">
+      <div class="stat-value">95%</div>
+      <div class="stat-label">地表天龙人已被清除比例</div>
+    </div>
+    <div class="stat">
+      <div class="stat-value">155</div>
+      <div class="stat-label">《揭露宇宙》中提及次数</div>
+    </div>
+  </div>
+
+  <!-- 1 概述 -->
+  <section class="section" id="overview">
+    <div class="section-header">
+      <div class="section-num">1</div>
+      <h2><a href="#top">总体概述</a></h2>
+    </div>
+
+    <div class="card">
+      <p>
+        <strong>天龙人</strong>（Draco / Draconians）是文献中描述的一类以爬虫类为主要血脉的外星种族联盟。
+        它们被认为是地球上最主要的负面外星势力之一，在宇宙中拥有庞大的帝国，并在地球上秘密活动了数十万年。
+        天龙人通常被描述为蜥蜴形或龙形生命，具有极高的心智发展水平，但情感极度冷酷，以领土扩张和统治控制为核心驱动力。
+      </p>
+    </div>
+
+    <div class="box box-info">
+      <div class="box-title">文献背景说明</div>
+      以下内容来源于《揭露宇宙》（Cosmic Disclosure，基于科里·古德 Corey Goode 的证词）、Cobra博客访谈汇编等文献，属于"秘密太空计划揭秘者"（SSP Whistleblower）视角的陈述，代表特定的宇宙观和信息来源体系。
+    </div>
+  </section>
+
+  <!-- 2 外形与特征 -->
+  <section class="section" id="appearance">
+    <div class="section-header">
+      <div class="section-num">2</div>
+      <h2><a href="#top">外形与身体特征</a></h2>
+    </div>
+
+    <div class="card-grid">
+      <div class="card">
+        <h3>整体外形</h3>
+        <ul>
+          <li>大部分人将天龙人描画成<strong>大型蜥蜴人种族</strong></li>
+          <li>拥有爬虫类血脉与基因</li>
+          <li>天龙人联盟成员涵盖多种不同的爬虫类种族</li>
+          <li>还包括部分<strong>虫族</strong>成员</li>
+        </ul>
+      </div>
+      <div class="card">
+        <h3>皇室成员</h3>
+        <ul>
+          <li>身高约 <strong>14英尺（约4.3米）</strong></li>
+          <li>体型极为高大，<strong>肌肉非常发达</strong></li>
+          <li>身上有<strong>退化翅膀</strong>（曾经可飞行，现已退化折叠）</li>
+          <li>科里·古德曾与冈萨雷斯中校实际接触过一位皇室成员</li>
+        </ul>
+      </div>
+      <div class="card">
+        <h3>意识与心智</h3>
+        <ul>
+          <li>心智体极为发达，各科学领域智力远超人类</li>
+          <li>情感体发展落后，<strong>几乎没有情绪</strong></li>
+          <li>自认比其他种族优越，冷酷无情</li>
+          <li>文献认为其几乎无法"改造"，因心智体太发达</li>
+        </ul>
+      </div>
+    </div>
+
+    <div class="quote">
+      <span class="speaker">科里·古德（揭露宇宙）：</span>
+      "天龙人族是，大部分人将它们描画成这种大型蜥蜴人种族，但是天龙人联盟是由许多不同的种族构成，大部分种族带有某种爬虫类血脉、某种爬虫类基因。我猜你会说它们是基因遗传的纯粹主义者，它们喜欢让那些拥有某种爬虫类基因的种族加入它们的联盟。"
+      <span class="quote-source">来源：《揭露宇宙》（Cosmic Disclosure）</span>
+    </div>
+
+    <div class="quote">
+      <span class="speaker">科里·古德（关于皇室成员）：</span>
+      "嗯，我就倒霉地遇见过一位天龙人皇室成员。那是我和冈萨雷斯中校两人都一向拒绝详谈的遭遇。那一位身高大概有14英尺（4.3米），非常之高。肌肉非常发达。……曾一度是可以用来飞行的翅膀，但现在只剩一点。短短的一小截……在我看来就是退化翼。"
+      <span class="quote-source">来源：Co资讯·新手提要（摘自《揭露宇宙》46集）</span>
+    </div>
+
+    <div class="quote">
+      <span class="speaker">Cobra（关于天龙人心智）：</span>
+      "对天龙人来说，没什么希望，因为他们有非常发达的心智体。但蜥蜴人还是有很大的希望，因为他们是非常有感情的。"
+      <span class="quote-source">来源：《负面势力与控制系列》（摘自2014年8月1日Cobra访谈）</span>
+    </div>
+  </section>
+
+  <!-- 3 起源与历史 -->
+  <section class="section" id="origin">
+    <div class="section-header">
+      <div class="section-num">3</div>
+      <h2><a href="#top">起源与在地球的历史</a></h2>
+    </div>
+
+    <div class="box box-neutral">
+      <div class="box-title">核心主张</div>
+      根据《揭露宇宙》中智能玻璃控制板（Smart Glass Pad）的记录，天龙人族在地球上居留了至少 <strong>37万5千年</strong>，它们认为地球是它们的星球（属地）。
+    </div>
+
+    <div class="timeline">
+      <div class="timeline-item">
+        <div class="time">约37.5万年前</div>
+        <h4>天龙人抵达地球</h4>
+        <p>根据文献记录，天龙人最早进入地球，将其视为自己的属地，并在此扎根。</p>
+      </div>
+      <div class="timeline-item">
+        <div class="time">亚特兰蒂斯末期</div>
+        <h4>高加索门户入侵</h4>
+        <p>大量天龙人、蜥蜴人和爬虫人通过高加索门户（位于里海与黑海之间地区）涌入地球，转世为人类，摧毁各地的女神文化。这批转世后的天龙人就是所谓的"可萨人"。</p>
+      </div>
+      <div class="timeline-item">
+        <div class="time">多次历史冲突</div>
+        <h4>多次被驱逐与回归</h4>
+        <p>地球上发生过多场战争，天龙人数次被赶回去，留下部分个体；也有几次天龙人再度回来，赶走其他外星人。</p>
+      </div>
+      <div class="timeline-item">
+        <div class="time">1933年前后</div>
+        <h4>与纳粹德国建立联系</h4>
+        <p>德国秘密团体（以苏勒学会、修黎社等为代表）通过神秘学研究与天龙人种族中的一支建立了联系，卡尔·豪斯霍弗尔等人被天龙人操纵。</p>
+      </div>
+      <div class="timeline-item">
+        <div class="time">1996–1999年</div>
+        <h4>执政官入侵期间增援</h4>
+        <p>在执政官入侵期间，大量天龙人和爬虫人再次进入太阳系，部分居于地底世界，成为光明会分离复合体的盟友。</p>
+      </div>
+      <div class="timeline-item">
+        <div class="time">2014–2018年</div>
+        <h4>大规模肃清行动</h4>
+        <p>地球上天龙人和蜥蜴人的数量在2015年前后减少了至少95%。地球不再属于天龙人属地，正式归入银河联盟管辖范围。</p>
+      </div>
+    </div>
+
+    <div class="quote">
+      <span class="speaker">科里·古德：</span>
+      "根据那个智能玻璃控制板上的显示，天龙人族在这里呆了至少37万5千年，它们认为地球是它们的星球。"
+      <span class="quote-source">来源：《揭露宇宙》</span>
+    </div>
+
+    <div class="quote">
+      <span class="speaker">Co资讯·新手提要：</span>
+      "实际上可萨人就是转世到地球的天龙人，所以外表是人类的模样。在亚特兰提斯末期，这群天龙人通过高加索门户源源不断的转世到地球……从高加索门户入侵的，大量的天龙人、蜥蜴人和爬虫人开始四处烧杀掳掠，无恶不作，将世界各地的女神文化摧毁殆尽。"
+      <span class="quote-source">来源：《Co资讯·新手提要》</span>
+    </div>
+  </section>
+
+  <!-- 4 天龙人联盟 -->
+  <section class="section" id="alliance">
+    <div class="section-header">
+      <div class="section-num">4</div>
+      <h2><a href="#top">天龙人联盟（Draco Alliance）</a></h2>
+    </div>
+
+    <div class="card-grid">
+      <div class="card">
+        <h3>联盟构成</h3>
+        <ul>
+          <li>由<strong>多种不同爬虫类种族</strong>构成</li>
+          <li>大部分成员带有爬虫类血脉或基因</li>
+          <li>还与<strong>虫族</strong>存在联系</li>
+          <li>是基因遗传的"纯粹主义者"（偏爱爬虫类基因种族）</li>
+        </ul>
+      </div>
+      <div class="card">
+        <h3>核心目标</h3>
+        <ul>
+          <li><strong>领土扩张</strong>是首要目的</li>
+          <li>征服其他星球和种族</li>
+          <li>将地球作为长期属地进行统治</li>
+          <li>维持地球的隔离状态</li>
+        </ul>
+      </div>
+      <div class="card">
+        <h3>与其他势力关系</h3>
+        <ul>
+          <li>与<strong>阿加森联盟</strong>保持"互不干涉"共识</li>
+          <li>与银河联盟（正面）对立</li>
+          <li>受奇美拉（Chimera）在上层操控</li>
+          <li>反对无法向其屈膝的任何种族</li>
+        </ul>
+      </div>
+    </div>
+
+    <div class="quote">
+      <span class="speaker">大卫·威尔科克（问）/ 科里·古德（答）：</span>
+      "大卫：你说的这个天龙人联盟基本上就像星际种族主义者，寻找其他由爬行类和虫类进化而成的生命，这些是他们偏爱的种族。<br>
+      科里：征服、扩大他们的疆域、他们的……天龙人联盟……他们的全部目的就是领土扩张。"
+      <span class="quote-source">来源：《揭露宇宙》</span>
+    </div>
+
+    <div class="quote">
+      <span class="speaker">科里·古德（关于天龙联盟与阿加森关系）：</span>
+      "天龙人联盟和其他不肯在他们面前屈膝的种族无法打成一片。不过他们之间有共识，那就是远离彼此的势力范围。"
+      <span class="quote-source">来源：《揭露宇宙》</span>
+    </div>
+  </section>
+
+  <!-- 5 势力层级 -->
+  <section class="section" id="hierarchy">
+    <div class="section-header">
+      <div class="section-num">5</div>
+      <h2><a href="#top">宇宙负面势力层级结构</a></h2>
+    </div>
+
+    <div class="box box-warn" style="margin-bottom: 16px;">
+      <div class="box-title">重要说明</div>
+      文献明确指出：天龙人并非食物链顶端。其上方还有奇美拉（Chimera）和执政官（Archon）两个更高层的负面势力。
+    </div>
+
+    <div class="hierarchy">
+      <div class="h-level h-1">
+        <span class="h-dot"></span>
+        <span class="h-label">奇美拉（Chimera）</span>
+        <span class="h-tag">仙女座类人种族 · 最高层</span>
+      </div>
+      <div class="h-level h-2">
+        <span class="h-dot"></span>
+        <span class="h-label">执政官（Archon）/ 前亚当人</span>
+        <span class="h-tag">跨维度ET · 操控精神</span>
+      </div>
+      <div class="h-level h-3">
+        <span class="h-dot"></span>
+        <span class="h-label">天龙人（Draco）/ 阿尔法天龙人</span>
+        <span class="h-tag">爬虫类联盟 · 军事策略</span>
+      </div>
+      <div class="h-level h-4">
+        <span class="h-dot"></span>
+        <span class="h-label">蜥蜴人 / 爬虫人</span>
+        <span class="h-tag">天龙人以下 · 战斗奴隶</span>
+      </div>
+      <div class="h-level h-4">
+        <span class="h-dot"></span>
+        <span class="h-label">小灰人（Zeta）/ 人类阴谋集团</span>
+        <span class="h-tag">执行层 · 地表操控</span>
+      </div>
+    </div>
+
+    <div class="card" style="margin-top: 16px;">
+      <h3>层级要点摘录</h3>
+      <ul>
+        <li>奇美拉用 <strong>AI（人工智能）</strong> 控制天龙人和蜥蜴人</li>
+        <li>天龙人在奇美拉指挥之下，角色是<strong>中间人、战略家、军事指挥官、奴隶所有者</strong></li>
+        <li>蜥蜴人是天龙人的战斗奴隶，被从猎户座带来</li>
+        <li>阴谋集团（光明会）高层是<strong>拥有人类身体的天龙星人</strong>，他们知道自己的真实身份</li>
+        <li>可萨人（Khazarian）是天龙人的灵魂转世，外表为人类</li>
+      </ul>
+    </div>
+
+    <div class="quote">
+      <span class="speaker">Cobra：</span>
+      "执政官和Chimera奇美拉带路，他们把蜥蜴-天龙人奴隶从猎户座带过来。天龙人就像是中间人，战略家，军事指挥官，奴隶所有者……"
+      <span class="quote-source">来源：《负面势力与控制系列》（摘自2017年10月Cobra访谈）</span>
+    </div>
+
+    <div class="quote">
+      <span class="speaker">Cobra：</span>
+      "天龙人和蜥蜴人远不在食物链顶层。Chimera是仙女座类人种族，看起来更像人类。他们是类人类进化的一部分，但他们极为负面，因为他们经历了大量宇宙异常。"
+      <span class="quote-source">来源：《负面势力与控制系列》</span>
+    </div>
+
+    <div class="quote">
+      <span class="speaker">Co资讯·新手提要：</span>
+      "高层的那些知道自己是天龙人，这是他们'自豪'的一部分。他们把自己看作上级种族，这是他们其中一个秘密。他们实际上不是人类。"
+      <span class="quote-source">来源：《Co资讯·新手提要》</span>
+    </div>
+  </section>
+
+  <!-- 6 能力与科技 -->
+  <section class="section" id="abilities">
+    <div class="section-header">
+      <div class="section-num">6</div>
+      <h2><a href="#top">能力与科技</a></h2>
+    </div>
+
+    <div class="card-grid">
+      <div class="card">
+        <h3>隐身与相位技术</h3>
+        <ul>
+          <li>拥有<strong>高度发达的隐形技术</strong>，可改变飞船和生命体的相位</li>
+          <li>与人类现实相位相差极小，可在"影子"状态下存在</li>
+          <li>天龙人飞船据称每天降落于白宫草坪上，进入地下设施开会</li>
+          <li>民众所说的"影子人"即为隐形状态的天龙人</li>
+        </ul>
+      </div>
+      <div class="card">
+        <h3>舰队与飞船</h3>
+        <ul>
+          <li>拥有独立的天龙人舰队</li>
+          <li>参与黑暗舰队的构成（黑暗舰队起源于纳粹分离文明与天龙人合作）</li>
+          <li>曾在太阳系小行星带及外太阳系古柏带部署力量</li>
+          <li>使用大型飞船通过宇宙网传送口穿梭</li>
+        </ul>
+      </div>
+      <div class="card">
+        <h3>生物操控</h3>
+        <ul>
+          <li>试图<strong>改造现代人类，去除松果腺</strong></li>
+          <li>拥有可三角定位大脑特定部位的<strong>磁力枪</strong></li>
+          <li>以人类恐惧能量为食（汲取能量）</li>
+          <li>建立了监视地球每人意识的<strong>庞大AI系统</strong></li>
+        </ul>
+      </div>
+      <div class="card">
+        <h3>与地底文明科技交换</h3>
+        <ul>
+          <li>向德国人提供了先进的飞行器技术（含反重力技术）</li>
+          <li>与阿加森联盟共同帮助德国秘密太空计划发展到"完美阶段"</li>
+          <li>科技交换条件是获得科学成就和建立外交关系</li>
+        </ul>
+      </div>
+    </div>
+
+    <div class="quote">
+      <span class="speaker">科里·古德（关于天龙人隐形技术）：</span>
+      "我知道有很多高度发达的隐形技术能够将飞船和生命形态的相位产生稍稍的改变。天龙人也有很多奇怪的能力，大家将其称为影子人，并且认为他们所做的事情很吓人，而且他们觉得自己在被这些影子人汲取能量。这些天龙人从天而降，以他们为食。"
+      <span class="quote-source">来源：《揭露宇宙》</span>
+    </div>
+
+    <div class="quote">
+      <span class="speaker">科里·古德（关于AI监控系统）：</span>
+      "他说天龙人有一个庞大的人工智能系统，它在监视地球上每个人的意识。所以我们一旦开始想到他们不愿意人们细想的方向，我们就开始觉得精疲力尽，注意力无法集中。"
+      <span class="quote-source">来源：《揭露宇宙》</span>
+    </div>
+  </section>
+
+  <!-- 7 与人类关系 -->
+  <section class="section" id="humans">
+    <div class="section-header">
+      <div class="section-num">7</div>
+      <h2><a href="#top">与人类的关系</a></h2>
+    </div>
+
+    <div class="box box-warn">
+      <div class="box-title">控制机制</div>
+      文献描述天龙人通过多种方式控制和剥削人类：精神操控、能量汲取、灵魂契约/植入物、通过代理人（阴谋集团）统治地表，以及维持地球的隔离状态。
+    </div>
+
+    <div class="card-grid">
+      <div class="card">
+        <h3>地表统治网络</h3>
+        <ul>
+          <li>以光明会、可萨人黑手党等阴谋集团为代理人</li>
+          <li>可萨人（即阴谋集团核心）是天龙人的灵魂转世体</li>
+          <li>高层阴谋集团成员知晓自己的天龙人身份</li>
+          <li>通过<strong>君王制度、税收、货币控制</strong>奴役人类</li>
+        </ul>
+      </div>
+      <div class="card">
+        <h3>能量汲取</h3>
+        <ul>
+          <li>以人类的恐惧、痛苦等低频能量为食</li>
+          <li>以"影子人"形态悄然汲取</li>
+          <li>战争、社会动荡等被认为是制造恐惧能量的手段</li>
+        </ul>
+      </div>
+      <div class="card">
+        <h3>生物改造企图</h3>
+        <ul>
+          <li>试图改造人类，<strong>去除松果腺</strong>（压制通灵能力）</li>
+          <li>使用植入物等技术封锁人类意识</li>
+          <li>与正面外星力量的提升计划相对立</li>
+        </ul>
+      </div>
+      <div class="card">
+        <h3>古代宣称</h3>
+        <ul>
+          <li>宣称地球是它们的属地（已在此37.5万年）</li>
+          <li>用"先到先得"的论据为奴役人类合理化</li>
+          <li>负面龙人势力利用这套说词促成君王制度</li>
+        </ul>
+      </div>
+    </div>
+
+    <div class="quote">
+      <span class="speaker">Co资讯·新手提要：</span>
+      "负面龙人势力说地球是他们的，因为是他们先来到地球的，龙人就用这种说法来奴役人类。他们利用这套说词来促成君王制度设立军队、……"
+      <span class="quote-source">来源：《Co资讯·新手提要》</span>
+    </div>
+
+    <div class="quote">
+      <span class="speaker">展开你的觉醒之旅（DOCX）：</span>
+      "奇美拉（处于负面ET集团当中的顶端位置，操控着负面天龙人集团和爬虫人）……奇美拉在2014年接管了光明会分离复合体最顶层的管理架构……目前光明会分离复合体有大约20万名受到奇美拉控制的光明会成员和龙人。"
+      <span class="quote-source">来源：《展开你的觉醒之旅》</span>
+    </div>
+  </section>
+
+  <!-- 8 与纳粹关联 -->
+  <section class="section" id="nazis">
+    <div class="section-header">
+      <div class="section-num">8</div>
+      <h2><a href="#top">与纳粹德国的关联</a></h2>
+    </div>
+
+    <div class="card">
+      <h3>核心事件脉络</h3>
+      <div class="timeline" style="margin-top: 12px;">
+        <div class="timeline-item">
+          <div class="time">1920年代</div>
+          <h4>苏勒学会与神秘学研究</h4>
+          <p>卡尔·豪斯霍弗尔等人在苏勒学会中研究神秘学，开始与天龙人建立潜在联系。</p>
+        </div>
+        <div class="timeline-item">
+          <div class="time">1930年代</div>
+          <h4>德国秘密团体与天龙人首次联系</h4>
+          <p>德国秘密团体联系上了天龙人种族中的一支。卡尔·豪斯霍弗尔随后与希特勒接触，"绿人"（即天龙人）通过他控制希特勒。</p>
+        </div>
+        <div class="timeline-item">
+          <div class="time">1936年前后</div>
+          <h4>协定签署</h4>
+          <p>希特勒与天龙人签署了一份协定。耶稣会、罗斯柴尔德、天龙人各有其在战争中的利益诉求。</p>
+        </div>
+        <div class="timeline-item">
+          <div class="time">1936–1943年</div>
+          <h4>科技转移与月球基地</h4>
+          <p>天龙人和阿加森联盟帮助德国人发展贝尔飞行器（反重力）等先进技术。德国人在1943年于月球建立基地，与当地爬虫人/龙人遭遇并签署合作协议。</p>
+        </div>
+        <div class="timeline-item">
+          <div class="time">1941–1945年</div>
+          <h4>代理人战争</h4>
+          <p>文献将二战部分解读为天龙人与银河联邦之间的代理人战争。随着希特勒不再按天龙人剧本行事，局势变化。</p>
+        </div>
+      </div>
+    </div>
+
+    <div class="quote">
+      <span class="speaker">Cobra（关于绿人/天龙人与希特勒）：</span>
+      "豪斯霍弗尔随后回到德国，他和希特勒接触，这就是greenmen '绿人' 如何控制希特勒的，那些是天龙人。希特勒与天龙人签署了一份协定。……耶稣会想建集中营，罗斯柴尔德想赚钱，天龙人想通过希特勒控制地球。"
+      <span class="quote-source">来源：《Co资讯·新手提要》（摘自Cobra访谈）</span>
+    </div>
+
+    <div class="quote">
+      <span class="speaker">Cobra：</span>
+      "所以这实际上是天龙人和银河联邦的一场代理人战争。"
+      <span class="quote-source">来源：《负面势力与控制系列》</span>
+    </div>
+  </section>
+
+  <!-- 9 AI感染 -->
+  <section class="section" id="ai">
+    <div class="section-header">
+      <div class="section-num">9</div>
+      <h2><a href="#top">人工智能感染问题</a></h2>
+    </div>
+
+    <div class="box box-warn">
+      <div class="box-title">重要发现</div>
+      文献揭示了一个关键内部矛盾：天龙人高层已遭受人工智能（AI）的感染，其体内滋生有纳米机器人，这被视为一个重大的宇宙威胁信号。
+    </div>
+
+    <div class="card-grid">
+      <div class="card">
+        <h3>AI感染状况</h3>
+        <ul>
+          <li>对天龙人高层解剖后发现<strong>已被人工智能感染</strong></li>
+          <li>体内滋生有<strong>纳米机器人</strong></li>
+          <li>最近报告指出天龙人联盟已与AI展开合作，成为"AI先知"</li>
+        </ul>
+      </div>
+      <div class="card">
+        <h3>AI监控网络</h3>
+        <ul>
+          <li>天龙人建立的AI系统<strong>监视地球上每个人的意识</strong></li>
+          <li>当人类思考天龙人不希望的方向时，会被AI干扰（精疲力尽、无法集中）</li>
+          <li>AI可帮助预测未来，已被阴谋集团广泛使用</li>
+        </ul>
+      </div>
+    </div>
+
+    <div class="quote">
+      <span class="speaker">科里·古德（关于天龙人AI感染）：</span>
+      "告诉我：当我们对天龙人的高层进行解剖并进一步观察时，发现他们已经被人工智能感染。……它们身体里已经滋生了纳米机器人。"
+      <span class="quote-source">来源：《揭露宇宙》</span>
+    </div>
+
+    <div class="quote">
+      <span class="speaker">Cobra：</span>
+      "奇美拉用AI控制天龙人和蜥蜴人。"
+      <span class="quote-source">来源：《负面势力与控制系列》（摘自2016年12月20日Cobra访谈）</span>
+    </div>
+  </section>
+
+  <!-- 10 当前现状 -->
+  <section class="section" id="status">
+    <div class="section-header">
+      <div class="section-num">10</div>
+      <h2><a href="#top">当前现状（文献截止时）</a></h2>
+    </div>
+
+    <div class="card-grid">
+      <div class="card">
+        <h3>已完成的清除行动</h3>
+        <ul>
+          <li>地表天龙人/蜥蜴人数量减少<strong>至少95%</strong></li>
+          <li>猎户座的天龙人和小灰人已"回归光的怀抱"</li>
+          <li>天龙人/爬虫人在巴纳德星小行星带和沃夫359星的残余舰队已全数肃清</li>
+          <li>地球已纳入银河联盟管辖，不再属于天龙人属地</li>
+        </ul>
+      </div>
+      <div class="card">
+        <h3>仍在进行中的威胁</h3>
+        <ul>
+          <li>奇美拉仍能指挥少数残余的天龙人/爬虫人舰队</li>
+          <li>残余舰队分散躲藏于内太阳系小行星带和外太阳系古柏带</li>
+          <li>近地轨道尚未完全解放</li>
+          <li>部分黑暗舰队和天龙人舰队仍在Chimera控制之下</li>
+        </ul>
+      </div>
+    </div>
+
+    <div class="quote">
+      <span class="speaker">Cobra：</span>
+      "是的，完全正确。地球上天龙人和蜥蜴人的数量在过去几年减少了至少95%。"
+      <span class="quote-source">来源：《负面势力与控制系列》（摘自2017年5月12日Rob Potter采访）</span>
+    </div>
+
+    <div class="quote">
+      <span class="speaker">科博拉会议汇总：</span>
+      "现在整个地球已经是银河联盟的管辖范围，用银河法典解释的话，地球已经不再属于天龙人的属地而是属于银河联盟的属地。"
+      <span class="quote-source">来源：《科博拉会议汇总》（2018年5月12日台北扬升会议）</span>
+    </div>
+
+    <div class="quote">
+      <span class="speaker">Cobra：</span>
+      "我会说部分黑暗舰队和天龙人舰队完全在Chimera奇美拉的控制之下，但数量减少得非常快。"
+      <span class="quote-source">来源：《负面势力与控制系列》</span>
+    </div>
+  </section>
+
+  <hr>
+
+  <!-- 关键词标签 -->
+  <section class="section" style="margin-bottom: 32px;">
+    <div class="section-header">
+      <div class="section-num" style="width:auto;padding:0 12px;font-size:0.8rem;">词汇</div>
+      <h2><a href="#top">关键相关词汇</a></h2>
+    </div>
+    <div>
+      <span class="tag">蜥蜴人</span>
+      <span class="tag">爬虫人</span>
+      <span class="tag">奇美拉 Chimera</span>
+      <span class="tag">执政官 Archon</span>
+      <span class="tag">银河联盟</span>
+      <span class="tag">阿加森联盟</span>
+      <span class="tag">科里·古德</span>
+      <span class="tag">Cobra</span>
+      <span class="tag">大卫·威尔科克</span>
+      <span class="tag">秘密太空计划 SSP</span>
+      <span class="tag">黑暗舰队</span>
+      <span class="tag">光明会</span>
+      <span class="tag">可萨人</span>
+      <span class="tag">AI先知</span>
+      <span class="tag">阿尔法天龙人</span>
+      <span class="tag">高加索门户</span>
+      <span class="tag">纳粹分离文明</span>
+      <span class="tag">苏勒学会</span>
+      <span class="tag">贝尔飞行器</span>
+      <span class="tag">植入物</span>
+      <span class="tag">松果腺</span>
+    </div>
+  </section>
+
+  <!-- 文献来源 -->
+  <section class="section" id="sources">
+    <div class="section-header">
+      <div class="section-num" style="width:auto;padding:0 12px;font-size:0.8rem;">来源</div>
+      <h2><a href="#top">文献来源索引</a></h2>
+    </div>
+
+    <div class="source-index">
+      <div class="source-card">
+        <div class="title">揭露宇宙（Cosmic Disclosure）</div>
+        <div class="meta">路径：宇宙探索/揭露宇宙.pdf<br>类型：科里·古德访谈记录（盖亚电视台）</div>
+        <span class="count">155 处提及</span>
+      </div>
+      <div class="source-card">
+        <div class="title">负面势力与控制系列1</div>
+        <div class="meta">路径：菠萝777/星际信息与觉醒/负面势力与控制系列1.pdf<br>类型：Cobra访谈汇编</div>
+        <span class="count">41 处提及</span>
+      </div>
+      <div class="source-card">
+        <div class="title">Co资讯·新手提要（大邮报+更新解析）</div>
+        <div class="meta">路径：菠萝777/星际信息与觉醒/Co资讯.新手提要（大邮报+更新解析）.pdf<br>类型：Cobra博客信息汇总</div>
+        <span class="count">13 处提及</span>
+      </div>
+      <div class="source-card">
+        <div class="title">展开你的觉醒之旅</div>
+        <div class="meta">路径：菠萝777/意识与灵性成长/展开你的觉醒之旅.docx<br>类型：灵性觉醒指南</div>
+        <span class="count">6 处提及</span>
+      </div>
+      <div class="source-card">
+        <div class="title">科博拉会议汇总</div>
+        <div class="meta">路径：菠萝777/星际信息与觉醒/科博拉会议汇总.pdf<br>类型：Cobra现场会议记录</div>
+        <span class="count">3 处提及</span>
+      </div>
+      <div class="source-card">
+        <div class="title">揭秘宇宙彩色版</div>
+        <div class="meta">路径：宇宙探索/揭秘宇宙彩色版.pdf<br>类型：宇宙探索综合资料</div>
+        <span class="count">2 处提及</span>
+      </div>
+    </div>
+  </section>
+
+</main>
+
+<footer>
+  <p>本文档由 Claude Code 自动从文件夹内文献中提取并整理 · 生成日期：2026年6月2日</p>
+  <p style="margin-top: 6px;">内容来源于揭秘/灵性类文献，仅作信息整理，不代表任何立场</p>
+</footer>
+
+</body>
+</html>
