@@ -23,6 +23,8 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 **采用类 app 单页设计**——侧边栏卡片切换内容区，不要改为多页路由。
 
+**UI 是 Claude Design 交付稿的重写**（Calm neutral Swiss / Claude 风格）：暖灰 off-white、oklch 设计令牌、Source Serif 4 + Inter + JetBrains Mono 字体、单线条图标、克制的 terracotta 强调色。样式集中在单一 `app/globals.css`（语义类名 + `data-*` 属性驱动主题），**不再用 CSS Modules**——改样式请编辑 globals.css，勿新建 .module.css。
+
 ### 开发命令（在 `nextjs-app/`）
 
 ```bash
@@ -36,11 +38,13 @@ npm run lint   # eslint
 
 ### 架构关键点
 
-- **单页交互**：`MainContent` → `Sidebar`（左侧卡片）+ `DisplayArea`（右侧内容）。hover 卡片预览、click 锁定选中。
-- `lib/constants.ts` 定义 4 个卡片配置；`lib/data.ts` 的 `getVisibleCards()` 按日志文件是否有内容动态过滤。`DisplayArea` 按 `contentType` 动态加载 `LogViewer`/`VersionViewer`/`WeatherViewer`。
-- **数据获取**：`app/page.tsx` 服务端预取天气和可见卡片，ISR 每 5 分钟重新验证；`lib/weather.ts`、`lib/data.ts` 用 `'server-only'` 保护；客户端用 `useEffect`+`fetch` 或 SWR。
+- **单页交互**：客户端根组件 `MainContent` → `Sidebar`（左侧卡片）+ `main`（header + 内容区）+ `Tweaks`（右下设置面板）。hover 卡片预览、click 锁定选中；未选中时显示 `IdleClock`（呼吸冒号大时钟）。`MainContent` 按卡片 `type` 直接渲染 `LogViewer`/`VersionViewer`/`WeatherViewer`/`IdleClock`（无独立 DisplayArea）。
+- **组件**：`Sidebar` `IdleClock` `LogViewer` `VersionViewer` `WeatherViewer` `Tweaks` `Lightbox`（图片放大）`Icons.tsx`（单线条 SVG 图标）。辅助库：`lib/logParse.ts`（客户端日志解析器，容错）、`lib/useNow.ts`（`useSyncExternalStore` 时钟 hook，避免水合告警）。
+- **Tweaks 设置面板**：Layout（left/top/rail）、Dark mode、字体、密度、强调色 hue、Active content；状态写入 `localStorage('dashboard-tweaks')`，并应用到 `<html>` 的 `data-layout/theme/font/density` 与 `--accent-h`。`app/layout.tsx` 内有无闪烁初始化脚本（首屏前读 localStorage 应用主题）+ Google Fonts link。
+- `lib/constants.ts` 定义 4 个卡片配置（含 `displayTitle`/`sub`）；`lib/data.ts` 的 `getVisibleCards()` 按日志文件是否有内容动态过滤。
+- **数据获取**：`app/page.tsx` 服务端预取天气和可见卡片，ISR 每 5 分钟重新验证；`lib/weather.ts`、`lib/data.ts` 用 `'server-only'` 保护；`LogViewer` 用 `fetch` 拉日志文本、`WeatherViewer` 用 SWR、`VersionViewer` 直接 `fetch` S3 图片 API（均接真实后端，普通 `<img>` 渲染 + crossfade/lightbox）。
 - **API 代理**：`next.config.js` rewrites `/api/weather/*` → 3001、`/api/image/*` → 3002。
-- **开发/生产差异**：日志路径开发用 `public/logs/*.log`（mock）、生产用 `/home/yusteven/boluo/pyt/*.log`，`lib/constants.ts` 按环境自动切换。开发环境（`NODE_ENV=development` 或 `NEXT_PUBLIC_DEV_MODE=true`）跳过文件存在检查，显示所有卡片。
+- **开发/生产差异**：日志路径开发用 `public/logs/*.log`（mock，已 gitignore，含 `urls.log`/`critical_errors.log` 示例）、生产用 `/home/yusteven/boluo/pyt/*.log`，`lib/constants.ts` 按环境自动切换。开发环境（`NODE_ENV=development` 或 `NEXT_PUBLIC_DEV_MODE=true`）跳过文件存在检查，显示所有卡片。
 
 ### 后端服务（`backend/`，systemd 管理）
 

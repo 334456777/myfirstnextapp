@@ -1,0 +1,39 @@
+'use client';
+
+import { IconArrowLeft } from './Icons';
+import { useNow } from '@/lib/useNow';
+
+export default function IdleClock() {
+  // null 表示尚未挂载（首屏占位），避免服务端/客户端时间不一致导致的水合告警
+  const now = useNow(1000);
+
+  const h = now ? String(now.getHours()).padStart(2, '0') : '--';
+  const m = now ? String(now.getMinutes()).padStart(2, '0') : '--';
+  const date = now
+    ? now.toLocaleDateString('zh-CN', {
+        year: 'numeric',
+        month: 'long',
+        day: 'numeric',
+        weekday: 'long',
+      })
+    : ' ';
+
+  return (
+    <div className="idle-screen">
+      <div className="idle-inner">
+        <div className="idle-clock">
+          {h}
+          <span className="idle-clock-colon" aria-hidden="true">
+            :
+          </span>
+          {m}
+        </div>
+        <div className="idle-date">{date}</div>
+        <div className="idle-hint">
+          <IconArrowLeft />
+          <span>选择左侧卡片以查看详情</span>
+        </div>
+      </div>
+    </div>
+  );
+}

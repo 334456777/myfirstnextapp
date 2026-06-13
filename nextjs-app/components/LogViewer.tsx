@@ -1,442 +1,421 @@
 'use client';
 
-import { FC, useEffect, useState, useMemo } from 'react';
-import styles from './LogViewer.module.css';
+import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { parseUrlsLog, type LogCycle, type LogLine } from '@/lib/logParse';
+import { useNow } from '@/lib/useNow';
+import { IconRefresh } from './Icons';
 
-interface LogViewerProps {
-    url: string;
-}
-
-// === 日志解析类型 ===
-
-interface ParsedLine {
-    time: string;
-    level: string;
-    message: string;
-    type: 'check-start' | 'result' | 'stars' | 'interval' | 'next-check' | 'signal' | 'startup' | 'normal';
-    foundNew?: boolean;
-    starCount?: number;
-    subResults?: { label: string; found: boolean }[];
-}
-
-interface CheckCycle {
-    date: string;
-    startTime: string;
-    lines: ParsedLine[];
-    foundNew: boolean;
-    starCount: number;
-    nextCheck?: string;
-    interval?: string;
-}
-
-// === 解析 ===
-
-const LINE_RE = /^(\d{4}-\d{2}-\d{2})\s+(\d{2}:\d{2}:\d{2})\s+-\s+(\w+)\s+-\s+(.+)$/;
-
-function parseLine(raw: string): { date: string; line: ParsedLine } | null {
-    const m = raw.trim().match(LINE_RE);
-    if (!m) return null;
-
-    const [, date, time, level, rawMsg] = m;
-    const message = rawMsg.replace(/\s*<--\s*$/, '').trim();
-
-    let type: ParsedLine['type'] = 'normal';
-    let foundNew: boolean | undefined;
-    let starCount: number | undefined;
-    let subResults: ParsedLine['subResults'];
-
-    if (rawMsg.includes('<--') || message === '检查开始') {
-        type = 'check-start';
-    } else if (message.startsWith('预检查完成')) {
-        type = 'result';
-        foundNew = message.includes('发现新内容');
-        subResults = [];
-        const predMatch = message.match(/预测检查:\s*(\S+)/);
-        const quickMatch = message.match(/快速检查:\s*(\S+)/);
-        if (predMatch) subResults.push({ label: '预测', found: predMatch[1].includes('发现') });
-        if (quickMatch) subResults.push({ label: '快速', found: quickMatch[1].includes('发现') });
-    } else if (/^\*+$/.test(message)) {
-        type = 'stars';
-        starCount = message.length;
-    } else if (message.includes('轮询间隔') || message.startsWith('WGMM调频')) {
-        type = 'interval';
-    } else if (message.startsWith('下次检查')) {
-        type = 'next-check';
-    } else if (message.includes('收到信号') || message.includes('退出')) {
-        type = 'signal';
-    } else if (message.includes('距离上次检查')) {
-        type = 'startup';
-    }
-
-    return { date, line: { time, level, message, type, foundNew, starCount, subResults } };
-}
-
-function parseLog(content: string) {
-    if (!content?.trim()) {
-        return { cycles: [] as CheckCycle[], isEmpty: true };
-    }
-
-    const rawLines = content.split('\n');
-    const cycles: CheckCycle[] = [];
-    let cur: CheckCycle | null = null;
-
-    for (const raw of rawLines) {
-        const p = parseLine(raw);
-        if (!p) continue;
-        const { date, line } = p;
-
-        if (line.type === 'check-start') {
-            if (cur) cycles.push(cur);
-            cur = { date, startTime: line.time, lines: [line], foundNew: false, starCount: 0 };
-        } else if (cur) {
-            cur.lines.push(line);
-            if (line.type === 'result' && line.foundNew) cur.foundNew = true;
-            if (line.type === 'stars' && line.starCount) {
-                cur.starCount = line.starCount;
-                cur.foundNew = true;
-            }
-            if (line.type === 'next-check') cur.nextCheck = line.message.replace(/^下次检查:\s*/, '');
-            if (line.type === 'interval') {
-                const im = line.message.match(/轮询间隔:\s*(.+)/);
-                if (im) cur.interval = im[1];
-            }
-        }
-    }
-    if (cur) cycles.push(cur);
-
-    cycles.sort((a, b) => `${b.date} ${b.startTime}`.localeCompare(`${a.date} ${a.startTime}`));
-
-    return { cycles, isEmpty: false };
-}
-
-function parseNextCheckDate(dateStr: string): Date | null {
-    const m = dateStr.match(/(\d{4})年(\d{2})月(\d{2})日.*?(\d{2}):(\d{2}):(\d{2})/);
-    if (!m) return null;
-    return new Date(+m[1], +m[2] - 1, +m[3], +m[4], +m[5], +m[6]);
-}
-
+// ===== 工具 =====
 function formatElapsed(ms: number): string {
-    const h = Math.floor(ms / 3600000);
-    const d = Math.floor(h / 24);
-    const rh = h % 24;
-    const mins = Math.floor((ms % 3600000) / 60000);
-    if (d > 0) return rh > 0 ? `${d}天${rh}小时` : `${d}天`;
-    if (h > 0) return mins > 0 ? `${h}小时${mins}分` : `${h}小时`;
-    return `${Math.max(mins, 1)}分钟`;
+  if (ms < 0) return '已过期';
+  const min = Math.floor(ms / 60000);
+  const h = Math.floor(min / 60);
+  const d = Math.floor(h / 24);
+  if (d > 0) return `${d}天${h % 24}小时`;
+  if (h > 0) return `${h}小时${min % 60}分`;
+  return `${Math.max(min, 1)}分钟`;
 }
 
-function formatShortDate(d: Date): string {
-    const mm = String(d.getMonth() + 1).padStart(2, '0');
-    const dd = String(d.getDate()).padStart(2, '0');
-    const hh = String(d.getHours()).padStart(2, '0');
-    const min = String(d.getMinutes()).padStart(2, '0');
-    return `${mm}/${dd} ${hh}:${min}`;
+function parseNextCheck(next: string | null): Date | null {
+  if (!next) return null;
+  const m = next.match(/(\d{4})年(\d{2})月(\d{2})日.*?(\d{2}):(\d{2}):(\d{2})/);
+  if (!m) return null;
+  return new Date(+m[1], +m[2] - 1, +m[3], +m[4], +m[5], +m[6]);
 }
 
-// === 子组件：时间线条目 ===
+// ===== 进度摘要：最后检查 → 进度条 → 下次检查 =====
+function ProgressSummary({ cycles }: { cycles: LogCycle[] }) {
+  const liveNow = useNow(30000);
 
-const TlEntry: FC<{ line: ParsedLine }> = ({ line }) => {
-    let iconClass = styles.iconDefault;
-    let icon = '·';
+  const latest = cycles.find((c) => !c.isSystem) || cycles[0];
+  if (!latest) return null;
 
-    switch (line.type) {
-        case 'result':
-            iconClass = line.foundNew ? styles.iconGreen : styles.iconMuted;
-            icon = line.foundNew ? '✓' : '—';
-            break;
-        case 'stars':
-            iconClass = styles.iconGreen;
-            icon = '★';
-            break;
-        case 'next-check':
-            iconClass = styles.iconBlue;
-            icon = '▸';
-            break;
-        case 'interval':
-            iconClass = styles.iconMuted;
-            icon = '↻';
-            break;
-        case 'signal':
-            iconClass = styles.iconOrange;
-            icon = '⚠';
-            break;
-        case 'startup':
-            iconClass = styles.iconBlue;
-            icon = '→';
-            break;
-    }
+  const [y, mo, d] = latest.date.split('-').map(Number);
+  const [hh, mm, ss] = latest.startTime.split(':').map(Number);
+  const lastDate = new Date(y, mo - 1, d, hh, mm, ss);
+  const nextDate = parseNextCheck(latest.nextCheck);
 
-    if (line.type === 'result' && line.subResults) {
+  // 首帧 liveNow 为 null（占位）；挂载后用真实时间
+  const now = liveNow ? liveNow.getTime() : lastDate.getTime();
+  const elapsed = formatElapsed(now - lastDate.getTime());
+  const remaining = nextDate ? formatElapsed(nextDate.getTime() - now) : '';
+  const progress = nextDate
+    ? Math.min(
+        Math.max((now - lastDate.getTime()) / (nextDate.getTime() - lastDate.getTime()), 0),
+        1
+      )
+    : 0;
+
+  const fmt = (dt: Date) => {
+    const M = String(dt.getMonth() + 1).padStart(2, '0');
+    const D = String(dt.getDate()).padStart(2, '0');
+    const H = String(dt.getHours()).padStart(2, '0');
+    const Mn = String(dt.getMinutes()).padStart(2, '0');
+    return `${M}/${D} ${H}:${Mn}`;
+  };
+
+  return (
+    <div className="log-summary">
+      <div className="log-time-block">
+        <div className="log-time-label">最后检查</div>
+        <div className="log-time-value">{fmt(lastDate)}</div>
+      </div>
+      <div className="log-progress">
+        <div className="log-progress-bar">
+          <div className="log-progress-fill" style={{ width: `${Math.round(progress * 100)}%` }} />
+        </div>
+        <div className="log-progress-labels">
+          <span>已过 {elapsed}</span>
+          <span>剩余 {remaining}</span>
+        </div>
+      </div>
+      <div className="log-time-block right">
+        <div className="log-time-label">下次检查</div>
+        <div className="log-time-value">{nextDate ? fmt(nextDate) : '—'}</div>
+      </div>
+    </div>
+  );
+}
+
+// ===== 近期检查圆点（悬停弹出该周期摘要）=====
+function RecentDots({ cycles }: { cycles: LogCycle[] }) {
+  const COUNT = 20;
+  const recent = cycles.filter((c) => !c.isSystem).slice(0, COUNT);
+  if (!recent.length) return null;
+
+  return (
+    <div className="log-recent">
+      {recent.map((c, i) => {
+        const status = c.foundNew
+          ? c.starCount
+            ? `新增 ${c.starCount} 项`
+            : '发现新内容'
+          : '无新内容';
         return (
-            <div className={styles.tlEntry}>
-                <span className={styles.tlEntryTime}>{line.time}</span>
-                <span className={`${styles.tlEntryIcon} ${iconClass}`}>{icon}</span>
-                <div className={styles.tlEntryContent}>
-                    <span className={styles.resultLabel}>预检查完成</span>
-                    <div className={styles.subResults}>
-                        {line.subResults.map((sub, i) => (
-                            <span key={i} className={sub.found ? styles.subFound : styles.subNotFound}>
-                                {sub.label}: {sub.found ? '发现新内容' : '无新内容'}
-                            </span>
-                        ))}
-                    </div>
-                </div>
-            </div>
-        );
-    }
-
-    if (line.type === 'stars') {
-        return (
-            <div className={`${styles.tlEntry} ${styles.starsRow}`}>
-                <span className={styles.tlEntryTime}>{line.time}</span>
-                <span className={`${styles.tlEntryIcon} ${iconClass}`}>{icon}</span>
-                <span className={styles.tlEntryContent}>
-                    新增 <strong>{line.starCount}</strong> 项内容
+          <span className="log-dot-wrap" key={i}>
+            <span className={`log-dot ${c.foundNew ? 'found' : ''}`} />
+            <div className="log-dot-pop" role="tooltip">
+              <div className="log-dot-pop-head">
+                <span>
+                  {c.date} {c.startTime.slice(0, 5)}
                 </span>
+                <span className={`log-dot-pop-tag ${c.foundNew ? 'found' : 'none'}`}>{status}</span>
+              </div>
+              {c.lines.slice(0, 3).map((l, j) => {
+                let msg = l.message || '';
+                if (l.type === 'result')
+                  msg = l.foundNew ? '预检查完成 · 发现新内容' : '预检查完成 · 无新内容';
+                else if (l.type === 'stars') msg = `新增 ${l.newCount || l.starCount || 0} 项内容`;
+                return (
+                  <div key={j} className="log-dot-pop-line">
+                    <span className="t">{l.time}</span>
+                    <span className="m">{msg}</span>
+                  </div>
+                );
+              })}
             </div>
+          </span>
         );
-    }
+      })}
+    </div>
+  );
+}
 
-    if (line.type === 'interval') {
-        const im = line.message.match(/轮询间隔:\s*(.+)/);
-        return (
-            <div className={styles.tlEntry}>
-                <span className={styles.tlEntryTime}>{line.time}</span>
-                <span className={`${styles.tlEntryIcon} ${iconClass}`}>{icon}</span>
-                <span className={styles.tlEntryContent}>{im ? `轮询间隔: ${im[1]}` : line.message}</span>
-            </div>
-        );
-    }
+// ===== 单条日志行 =====
+function LogEntry({ line }: { line: LogLine }) {
+  let icon = '·';
+  let iconCls = '';
+  switch (line.type) {
+    case 'result':
+      icon = line.foundNew ? '✓' : '—';
+      iconCls = line.foundNew ? 'ok' : '';
+      break;
+    case 'stars':
+      icon = '★';
+      iconCls = 'ok';
+      break;
+    case 'next-check':
+      icon = '▸';
+      iconCls = 'info';
+      break;
+    case 'interval':
+      icon = '↻';
+      break;
+    case 'signal':
+      icon = '⚠';
+      iconCls = 'warn';
+      break;
+    case 'gist':
+      icon = '↑';
+      iconCls = 'ok';
+      break;
+    default:
+      icon = '·';
+  }
 
-    if (line.type === 'next-check') {
-        return (
-            <div className={styles.tlEntry}>
-                <span className={styles.tlEntryTime}>{line.time}</span>
-                <span className={`${styles.tlEntryIcon} ${iconClass}`}>{icon}</span>
-                <span className={styles.tlEntryContent}>{line.message.replace(/^下次检查:\s*/, '下次: ')}</span>
-            </div>
-        );
-    }
-
+  if (line.type === 'result' && line.subResults) {
     return (
-        <div className={styles.tlEntry}>
-            <span className={styles.tlEntryTime}>{line.time}</span>
-            <span className={`${styles.tlEntryIcon} ${iconClass}`}>{icon}</span>
-            <span className={styles.tlEntryContent}>{line.message}</span>
+      <div className="log-entry">
+        <span className="log-entry-time">{line.time}</span>
+        <span className={`log-entry-icon ${iconCls}`}>{icon}</span>
+        <div>
+          <div>预检查完成</div>
+          <div className="log-sub-results">
+            {line.subResults.map((s, i) => (
+              <span key={i} className={s.found ? 'sub-found' : 'sub-none'}>
+                {s.label}: {s.found ? '发现新内容' : '无新内容'}
+              </span>
+            ))}
+          </div>
         </div>
+      </div>
     );
-};
+  }
 
-// === 子组件：时间线节点 ===
-
-const TlNode: FC<{ cycle: CheckCycle; isLast: boolean }> = ({ cycle, isLast }) => {
-    const shortTime = cycle.startTime.slice(0, 5);
-
+  if (line.type === 'stars') {
+    const prev = line.prevCount || 0;
+    const next = line.newCount || line.starCount || 0;
     return (
-        <div className={`${styles.tlNode} ${isLast ? styles.tlNodeLast : ''}`}>
-            <div className={`${styles.tlDot} ${cycle.foundNew ? styles.tlDotNew : styles.tlDotNone}`} />
-            <div className={styles.tlNodeContent}>
-                <div className={styles.tlNodeHeader}>
-                    <span className={styles.tlNodeTime}>{shortTime}</span>
-                    <span className={`${styles.tlBadge} ${cycle.foundNew ? styles.tlBadgeNew : styles.tlBadgeNone}`}>
-                        {cycle.foundNew
-                            ? (cycle.starCount > 0 ? `新增 ${cycle.starCount} 项` : '发现新内容')
-                            : '无新内容'}
-                    </span>
-                </div>
-                <div className={styles.tlEntries}>
-                    {cycle.lines.map((line, i) => {
-                        if (line.type === 'check-start') return null;
-                        return <TlEntry key={i} line={line} />;
-                    })}
-                </div>
-            </div>
-        </div>
+      <div className="log-entry">
+        <span className="log-entry-time">{line.time}</span>
+        <span className={`log-entry-icon ${iconCls}`}>{icon}</span>
+        <span className="stars-track">
+          {prev > 0 && (
+            <span className="stars-prev" title={`此前已检测到 ${prev} 项`}>
+              {Array.from({ length: prev }, (_, i) => (
+                <span key={i} className="stars-dot stars-dot-prev" />
+              ))}
+            </span>
+          )}
+          {prev > 0 && next > 0 && <span className="stars-gap" aria-hidden="true" />}
+          {next > 0 && (
+            <span className="stars-new" title={`本次新发现 ${next} 项`}>
+              {Array.from({ length: next }, (_, i) => (
+                <span key={i} className="stars-dot stars-dot-new" />
+              ))}
+            </span>
+          )}
+        </span>
+      </div>
     );
-};
+  }
 
-// === 主组件 ===
+  if (line.type === 'check-start') return null;
 
-const LogViewer: FC<LogViewerProps> = ({ url }) => {
-    const [logContent, setLogContent] = useState('');
-    const [loading, setLoading] = useState(true);
-    const [error, setError] = useState<string | null>(null);
-    const [currentTime, setCurrentTime] = useState(() => Date.now());
+  return (
+    <div className="log-entry">
+      <span className="log-entry-time">{line.time}</span>
+      <span className={`log-entry-icon ${iconCls}`}>{icon}</span>
+      <span>{line.message?.replace(/^下次检查:\s*/, '下次: ')}</span>
+    </div>
+  );
+}
 
-    useEffect(() => {
-        const fetchLog = async () => {
-            setLoading(true);
-            setError(null);
-            try {
-                const response = await fetch(url, { cache: 'no-cache' });
-                if (!response.ok) throw new Error(`Failed: ${response.status}`);
-                setLogContent(await response.text());
-                setCurrentTime(Date.now());
-            } catch (err) {
-                setError(err instanceof Error ? err.message : 'Unknown error');
-            } finally {
-                setLoading(false);
-            }
-        };
-        fetchLog();
-    }, [url]);
-
-    useEffect(() => {
-        const intervalId = window.setInterval(() => {
-            setCurrentTime(Date.now());
-        }, 60000);
-
-        return () => window.clearInterval(intervalId);
-    }, []);
-
-    const { cycles, isEmpty } = useMemo(
-        () => parseLog(logContent), [logContent]
-    );
-
-    // 按日期分组（已按时间倒序）
-    const cyclesByDate = useMemo(() => {
-        const map: [string, CheckCycle[]][] = [];
-        let curDate = '';
-        for (const c of cycles) {
-            if (c.date !== curDate) {
-                curDate = c.date;
-                map.push([curDate, [c]]);
-            } else {
-                map[map.length - 1][1].push(c);
-            }
-        }
-        return map;
-    }, [cycles]);
-
-    const summary = useMemo(() => {
-        const recentAll = cycles.map(c => ({
-            foundNew: c.foundNew,
-            tip: `${c.date} ${c.startTime.slice(0, 5)}` +
-                (c.foundNew ? (c.starCount > 0 ? ` · 新增${c.starCount}项` : ' · 发现新内容') : ' · 无新内容'),
-        }));
-        const nextCheckStr = cycles.find(c => c.nextCheck)?.nextCheck;
-
-        let lastCheckDate: Date | null = null;
-        let nextCheckDate: Date | null = null;
-        let progress = 0;
-        let elapsed = '';
-
-        if (cycles[0]) {
-            const [y, m, d] = cycles[0].date.split('-').map(Number);
-            const [h, min, s] = cycles[0].startTime.split(':').map(Number);
-            lastCheckDate = new Date(y, m - 1, d, h, min, s);
-            elapsed = formatElapsed(currentTime - lastCheckDate.getTime());
-        }
-        if (nextCheckStr) {
-            nextCheckDate = parseNextCheckDate(nextCheckStr);
-        }
-        if (lastCheckDate && nextCheckDate) {
-            const total = nextCheckDate.getTime() - lastCheckDate.getTime();
-            const passed = currentTime - lastCheckDate.getTime();
-            if (total > 0) progress = Math.min(Math.max(passed / total, 0), 1);
-        }
-
-        let remaining = '';
-        if (nextCheckDate) {
-            const rem = nextCheckDate.getTime() - currentTime;
-            remaining = rem > 0 ? formatElapsed(rem) : '已过期';
-        }
-
-        return { recentAll, lastCheckDate, nextCheckDate, progress, elapsed, remaining };
-    }, [currentTime, cycles]);
-
-    const visibleDots = summary.recentAll.slice(0, 20);
-
-    if (loading) return <div className={styles.loading}>Loading...</div>;
-    if (error) return <div className={styles.error}>Load failed: {error}</div>;
-    if (isEmpty) return <div className={styles.logContent}><div className={styles.logBody}>{logContent || '日志为空'}</div></div>;
-
-    if (cycles.length === 0) {
-        return (
-            <div className={styles.logContent}>
-                <div className={styles.logBody}>
-                    <pre className={styles.rawLog}>{logContent}</pre>
-                </div>
-            </div>
-        );
+// ===== 时间线视图（按日期分组）=====
+function TimelineView({ cycles }: { cycles: LogCycle[] }) {
+  const byDate = useMemo(() => {
+    const map: [string, LogCycle[]][] = [];
+    let cur = '';
+    for (const c of cycles) {
+      if (c.date !== cur) {
+        cur = c.date;
+        map.push([c.date, [c]]);
+      } else {
+        map[map.length - 1][1].push(c);
+      }
     }
+    return map;
+  }, [cycles]);
 
-    return (
-        <div className={styles.logContent}>
-            <div className={styles.logBody}>
-                {/* 摘要栏 */}
-                <div className={styles.tlDate}>
-                    <span className={styles.tlDateText}>检查进度</span>
-                </div>
-                <div className={styles.summaryBar}>
-                    {summary.lastCheckDate && summary.nextCheckDate && (
-                        <div className={styles.progressRow}>
-                            <div className={styles.timeBlock}>
-                                <div className={styles.timeValue}>{formatShortDate(summary.lastCheckDate)}</div>
-                                <div className={styles.timeTitle}>最后检查</div>
-                            </div>
-                            <div className={styles.arrowOuter}>
-                                <div className={styles.braceRow}>
-                                    <div className={styles.braceGroup} style={{ width: `${Math.round(summary.progress * 100)}%` }}>
-                                        <div className={styles.braceText}>已过 {summary.elapsed}</div>
-                                        <div className={styles.brace} />
-                                    </div>
-                                    <div className={styles.braceGroup} style={{ flex: 1 }}>
-                                        <div className={styles.braceText}>剩余 {summary.remaining}</div>
-                                        <div className={styles.brace} />
-                                    </div>
-                                </div>
-                                <div className={styles.arrowContainer}>
-                                    <div
-                                        className={styles.arrowFill}
-                                        style={{ width: `${Math.round(summary.progress * 100)}%` }}
-                                    />
-                                    <div className={styles.arrowRemaining} />
-                                </div>
-                            </div>
-                            <div className={styles.timeBlock}>
-                                <div className={styles.timeValue}>{formatShortDate(summary.nextCheckDate)}</div>
-                                <div className={styles.timeTitle}>下次检查</div>
-                            </div>
-                        </div>
-                    )}
-                    {visibleDots.length > 0 && (
-                        <div className={styles.recentRow}>
-                            <span className={styles.summaryDots}>
-                                {visibleDots.map((item, i) => (
-                                    <span
-                                        key={i}
-                                        className={item.foundNew ? styles.dotGreen : styles.dotGray}
-                                        data-tip={item.tip}
-                                    >
-                                        {item.foundNew ? '●' : '○'}
-                                    </span>
-                                ))}
-                            </span>
-                        </div>
-                    )}
-                </div>
+  const fmtDate = (d: string) => {
+    const dt = new Date(d);
+    if (Number.isNaN(dt.getTime())) return d;
+    return dt.toLocaleDateString('zh-CN', { month: 'long', day: 'numeric', weekday: 'short' });
+  };
 
-                {/* 时间轴 */}
-                <div className={styles.timeline}>
-                    {cyclesByDate.map(([date, dateCycles], di) => (
-                        <div key={date}>
-                            <div className={styles.tlDate}>
-                                <span className={styles.tlDateText}>{date}</span>
-                            </div>
-                            {dateCycles.map((cycle, ci) => (
-                                <TlNode
-                                    key={`${date}-${ci}`}
-                                    cycle={cycle}
-                                    isLast={di === cyclesByDate.length - 1 && ci === dateCycles.length - 1}
-                                />
-                            ))}
-                        </div>
-                    ))}
+  return (
+    <div className="log-timeline">
+      {byDate.map(([date, group]) => (
+        <Fragment key={date}>
+          <div className="log-date">{fmtDate(date)}</div>
+          {group.map((cycle, ci) => {
+            const sys = cycle.isSystem;
+            const badgeText = sys
+              ? cycle.isError
+                ? '错误'
+                : '系统事件'
+              : cycle.foundNew
+                ? cycle.starCount
+                  ? `新增 ${cycle.starCount} 项`
+                  : '发现新内容'
+                : '无新内容';
+            const badgeCls = sys ? 'sys' : cycle.foundNew ? 'found' : 'none';
+            return (
+              <div
+                key={ci}
+                className={`log-node ${cycle.foundNew ? 'found' : ''} ${sys ? 'sys' : ''}`}
+              >
+                <div className="log-node-head">
+                  <span className="log-node-time">{cycle.startTime.slice(0, 5)}</span>
+                  <span className={`log-badge ${badgeCls}`}>{badgeText}</span>
                 </div>
+                <div className="log-entries">
+                  {cycle.lines.map((line, i) => (
+                    <LogEntry key={i} line={line} />
+                  ))}
+                </div>
+              </div>
+            );
+          })}
+        </Fragment>
+      ))}
+    </div>
+  );
+}
+
+// ===== 原始日志视图（语法高亮）=====
+function RawView({ raw }: { raw: string }) {
+  const lines = raw.split('\n');
+  return (
+    <div className="log-raw">
+      {lines.map((ln, i) => {
+        if (ln.startsWith('#')) {
+          return (
+            <div key={i} style={{ color: 'var(--ink-3)' }}>
+              {ln}
             </div>
-        </div>
-    );
-};
+          );
+        }
+        const m = ln.match(/^(\d{4}-\d{2}-\d{2}\s\d{2}:\d{2}:\d{2})\s-\s(\w+)\s-\s(.*)$/);
+        if (!m) {
+          return <div key={i}>{ln}</div>;
+        }
+        const [, ts, lvl, msg] = m;
+        const lvlLower = lvl.toLowerCase();
+        const lvlCls = `lvl-${
+          lvlLower === 'error' || lvlLower === 'critical'
+            ? 'err'
+            : lvlLower === 'warning'
+              ? 'warn'
+              : lvlLower
+        }`;
+        // 把连续星号替换为居中的项目符号，使整排标记落在同一视觉基线上
+        const hl = msg
+          .replace(/(发现新内容)/g, '§§$1§§')
+          .split('§§')
+          .map((part, j) =>
+            part === '发现新内容' ? (
+              <span key={j} className="found">
+                {part}
+              </span>
+            ) : (
+              part.split(/(\*+)/g).map((seg, k) =>
+                /^\*+$/.test(seg) ? (
+                  <span key={`s${j}-${k}`} className="stars">
+                    {'•'.repeat(seg.length)}
+                  </span>
+                ) : (
+                  <Fragment key={`t${j}-${k}`}>{seg}</Fragment>
+                )
+              )
+            )
+          );
+        return (
+          <div key={i}>
+            <span className="ts">{ts}</span>
+            <span> - </span>
+            <span className={lvlCls}>{lvl}</span>
+            <span> - </span>
+            <span>{hl}</span>
+          </div>
+        );
+      })}
+    </div>
+  );
+}
 
-export default LogViewer;
+// ===== 主组件 =====
+interface LogViewerProps {
+  dataUrl: string;
+  isError?: boolean;
+}
+
+export default function LogViewer({ dataUrl, isError = false }: LogViewerProps) {
+  const [view, setView] = useState<'narrative' | 'raw'>('narrative');
+  const [raw, setRaw] = useState('');
+  const [status, setStatus] = useState<'loading' | 'ok' | 'error'>('loading');
+  const [refreshKey, setRefreshKey] = useState(0);
+  const abortRef = useRef<AbortController | null>(null);
+
+  useEffect(() => {
+    const controller = new AbortController();
+    abortRef.current = controller;
+    // 刷新时保持旧内容（stale-while-revalidate），首屏由初始 'loading' 态呈现
+    fetch(dataUrl, { signal: controller.signal, cache: 'no-store' })
+      .then((res) => {
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        return res.text();
+      })
+      .then((text) => {
+        if (controller.signal.aborted) return;
+        setRaw(text.replace(/^\s+|\s+$/g, ''));
+        setStatus('ok');
+      })
+      .catch((err) => {
+        if (controller.signal.aborted || (err instanceof DOMException && err.name === 'AbortError'))
+          return;
+        setRaw('');
+        setStatus('error');
+      });
+    return () => controller.abort();
+  }, [dataUrl, refreshKey]);
+
+  const cycles = useMemo(() => parseUrlsLog(raw), [raw]);
+  const refresh = useCallback(() => setRefreshKey((k) => k + 1), []);
+
+  return (
+    <div>
+      <div className="log-toolbar">
+        <button
+          className={`btn ${view === 'narrative' ? 'active' : ''}`}
+          onClick={() => setView('narrative')}
+        >
+          时间线
+        </button>
+        <button className={`btn ${view === 'raw' ? 'active' : ''}`} onClick={() => setView('raw')}>
+          原始日志
+        </button>
+        <span className="spacer" />
+        <button className="btn" onClick={refresh} disabled={status === 'loading'}>
+          <IconRefresh />
+          刷新
+        </button>
+      </div>
+
+      {status === 'loading' && (
+        <div className="log-state">
+          <span className="spin" />
+          正在加载日志…
+        </div>
+      )}
+
+      {status === 'error' && (
+        <div className="log-state err">未能加载日志文件（{dataUrl.replace(/^.*[/=]/, '')}）</div>
+      )}
+
+      {status === 'ok' && cycles.length === 0 && <div className="log-state">暂无日志内容</div>}
+
+      {status === 'ok' &&
+        cycles.length > 0 &&
+        (view === 'narrative' ? (
+          <>
+            {!isError && <ProgressSummary cycles={cycles} />}
+            {!isError && <RecentDots cycles={cycles} />}
+            <TimelineView cycles={cycles} />
+          </>
+        ) : (
+          <RawView raw={raw} />
+        ))}
+    </div>
+  );
+}

@@ -1,65 +1,106 @@
 'use client';
 
-import { FC, useMemo } from 'react';
+/* eslint-disable @next/next/no-img-element */
+import { useState } from 'react';
 import useSWR from 'swr';
-import ImageGallery, { ImageItem } from './ImageGallery';
-import { TimeSlot, parseWeatherData } from '@/lib/weather';
-import styles from './WeatherViewer.module.css';
-
-interface WeatherViewerProps {
-    initialData?: TimeSlot[];
-}
+import { type TimeSlot, parseWeatherData } from '@/lib/weather';
+import Lightbox from './Lightbox';
 
 const BACKEND_URL = process.env.NEXT_PUBLIC_BACKEND_URL || 'https://www.yusteven.com';
 const API_ENDPOINT = `${BACKEND_URL}/api/weather/all`;
 
 const fetcher = async (url: string): Promise<TimeSlot[]> => {
-    const response = await fetch(url);
-    if (!response.ok) throw new Error('Weather fetch failed');
-    const result = await response.json();
-    return parseWeatherData(result);
+  const res = await fetch(url);
+  if (!res.ok) throw new Error('Weather fetch failed');
+  return parseWeatherData(await res.json());
 };
 
-const WeatherViewer: FC<WeatherViewerProps> = ({ initialData }) => {
-    const { data: timeSlots, error, isLoading } = useSWR(
-        API_ENDPOINT,
-        fetcher,
-        {
-            fallbackData: initialData,
-            refreshInterval: 5 * 60 * 1000,
-            revalidateOnFocus: false,
-        }
-    );
+interface WeatherViewerProps {
+  initialData?: TimeSlot[];
+}
 
-    const images: ImageItem[] = useMemo(() => {
-        return timeSlots?.map(slot => ({
-            key: slot.key,
-            url: slot.url,
-            alt: `${slot.hours}h weather`,
-            label: slot.info?.forecastTime
-                ? `${slot.hours}h later (${slot.info.forecastTime})`
-                : `${slot.hours}h later`,
-            width: 2000,
-            height: 1800,
-        })) || [];
-    }, [timeSlots]);
+export default function WeatherViewer({ initialData }: WeatherViewerProps) {
+  const { data, error, isLoading } = useSWR(API_ENDPOINT, fetcher, {
+    fallbackData: initialData,
+    refreshInterval: 5 * 60 * 1000,
+    revalidateOnFocus: false,
+  });
+  const [active, setActive] = useState(0);
+  const [lightboxSrc, setLightboxSrc] = useState<string | null>(null);
 
-    return (
-        <div style={{ display: 'flex', flexDirection: 'column', height: '100%' }}>
-            <ImageGallery
-                images={images}
-                loading={isLoading && !initialData}
-                error={error?.message || null}
-                loadingMessage="Fetching weather images..."
-                emptyMessage="No weather data available"
-                minScreenSizeForZoom={1024}
-                columns={{ mobile: 1, tablet: 1, desktop: 2, wide: 3 }}
-            />
-            <div className={styles.weatherFooter}>
-                Data source: <a href="https://charts.ecmwf.int/products/medium-mslp-rain" target="_blank" rel="noopener noreferrer">ECMWF</a>
-            </div>
+  const slots = data || [];
+  const activeIdx = Math.min(active, Math.max(0, slots.length - 1));
+  const current = slots[activeIdx];
+
+  return (
+    <div>
+      {slots.length > 0 && (
+        <div className="weather-strip">
+          {slots.map((s, i) => (
+            <button
+              key={s.key}
+              className={`weather-chip ${activeIdx === i ? 'active' : ''}`}
+              onClick={() => setActive(i)}
+            >
+              <span className="weather-chip-hour">+{s.hours}h</span>
+              <span className="weather-chip-time">{s.info?.forecastTime || '预报'}</span>
+            </button>
+          ))}
         </div>
-    );
-};
+      )}
 
-export default WeatherViewer;
+      <div className="weather-grid">
+        {current ? (
+          <div className="weather-card">
+            <div className="weather-card-head">
+              <div className="weather-card-hour">
+                +{current.hours}h <em>forecast</em>
+              </div>
+              <div className="weather-card-time">{current.info?.forecastTime || ''}</div>
+            </div>
+            <div className="weather-card-body">
+              <img
+                key={current.url}
+                src={current.url}
+                alt={`+${current.hours}h 天气预报`}
+                className="weather-img"
+                onClick={() => setLightboxSrc(current.url)}
+              />
+            </div>
+          </div>
+        ) : (
+          <div className="weather-card">
+            <div className="weather-card-body">
+              <div className="weather-state">
+                {isLoading && !initialData ? (
+                  <>
+                    <span className="spin" />
+                    正在获取天气图…
+                  </>
+                ) : error ? (
+                  '天气数据加载失败'
+                ) : (
+                  '暂无天气数据'
+                )}
+              </div>
+            </div>
+          </div>
+        )}
+      </div>
+
+      <div className="footer-note">
+        Data source:{' '}
+        <a
+          href="https://charts.ecmwf.int/products/medium-mslp-rain"
+          target="_blank"
+          rel="noopener noreferrer"
+        >
+          ECMWF
+        </a>{' '}
+        · Medium range MSLP &amp; rain
+      </div>
+
+      <Lightbox src={lightboxSrc} alt="ECMWF" onClose={() => setLightboxSrc(null)} />
+    </div>
+  );
+}

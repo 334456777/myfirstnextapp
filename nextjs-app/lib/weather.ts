@@ -20,6 +20,20 @@ const API_ENDPOINT = `${BACKEND_URL}/api/weather/all`;
 // ✅ 1. 抽离纯解析逻辑
 interface RawWeatherResponse {
     data?: Record<string, { data?: { link?: { href?: string }; attributes?: WeatherInfo } }>;
+    meta?: Record<string, { usedValidTime?: string; usedBaseTime?: string; fromCache?: boolean }>;
+}
+
+// 把后端的 UTC 有效时间（如 2026-06-13T15:00:00Z）格式化为本地「MM-DD HH:mm」
+function formatForecast(iso?: string): string | undefined {
+    if (!iso) return undefined;
+    const d = new Date(iso);
+    if (Number.isNaN(d.getTime())) return undefined;
+    return d.toLocaleString('zh-CN', {
+        month: '2-digit',
+        day: '2-digit',
+        hour: '2-digit',
+        minute: '2-digit',
+    });
 }
 
 export function parseWeatherData(rawData: RawWeatherResponse): TimeSlot[] {
@@ -29,12 +43,15 @@ export function parseWeatherData(rawData: RawWeatherResponse): TimeSlot[] {
     for (const [key, value] of Object.entries(rawData.data)) {
         if (value?.data?.link?.href) {
             const hours = parseInt(key.substring(1));
-            slots.push({
-                key: key,
-                hours: hours,
-                url: value.data.link.href,
-                info: value.data.attributes || null
-            });
+            const attrs = value.data.attributes || null;
+            // 预报时刻：优先用 attributes 自带，否则回退到 meta 的有效时间
+            const forecastTime = attrs?.forecastTime || formatForecast(rawData.meta?.[key]?.usedValidTime);
+            const info: WeatherInfo | null = attrs
+                ? { ...attrs, forecastTime }
+                : forecastTime
+                  ? { forecastTime }
+                  : null;
+            slots.push({ key, hours, url: value.data.link.href, info });
         }
     }
     // 按时间排序
