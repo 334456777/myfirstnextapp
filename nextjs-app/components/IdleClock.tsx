@@ -1,6 +1,6 @@
 'use client';
 
-import { IconArrowLeft } from './Icons';
+import { IconArrowLeft, IconMenu } from './Icons';
 import { useNow } from '@/lib/useNow';
 
 export default function IdleClock() {
@@ -29,9 +29,14 @@ export default function IdleClock() {
           {m}
         </div>
         <div className="idle-date">{date}</div>
-        <div className="idle-hint">
+        {/* 桌面：卡片在左侧栏；手机：卡片在顶部菜单（按媒体查询切换） */}
+        <div className="idle-hint idle-hint-desktop">
           <IconArrowLeft />
           <span>选择左侧卡片以查看详情</span>
+        </div>
+        <div className="idle-hint idle-hint-mobile">
+          <IconMenu />
+          <span>点击上方菜单查看详情</span>
         </div>
       </div>
     </div>

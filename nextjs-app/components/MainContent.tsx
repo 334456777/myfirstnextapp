@@ -33,6 +33,7 @@ export default function MainContent({ initialWeatherData, initialVisibleCards }:
   const [state, setState] = useState<TweakState>(TWEAK_DEFAULTS);
   const [hoverCard, setHoverCard] = useState<CardConfig | null>(null);
   const [tweaksOpen, setTweaksOpen] = useState(false);
+  const [mobileNavOpen, setMobileNavOpen] = useState(false);
   const firstApply = useRef(true);
 
   // 仅客户端：挂载后加载已保存的 Tweaks，避免 SSR 水合不一致
@@ -99,8 +100,13 @@ export default function MainContent({ initialWeatherData, initialVisibleCards }:
   };
   const onClick = (card: CardConfig) => {
     setState((s) => ({ ...s, activeId: s.activeId === card.id ? '' : card.id }));
+    setMobileNavOpen(false); // 手机上点选后收起抽屉
   };
   const closeActive = () => setState((s) => ({ ...s, activeId: '' }));
+
+  // 移动端顶部栏标题：显示当前锁定的卡片标题，未选中时显示站点名
+  const activeCard = sidebarCards.find((c) => c.id === state.activeId);
+  const brandTitle = activeCard?.title || 'yusteven · 监控';
   const toggleCollapse = () =>
     setState((s) => ({ ...s, layout: s.layout === 'rail' ? 'left' : 'rail' }));
 
@@ -130,6 +136,10 @@ export default function MainContent({ initialWeatherData, initialVisibleCards }:
           onClick={onClick}
           collapsed={state.layout === 'rail'}
           onToggleCollapse={toggleCollapse}
+          mobileNavOpen={mobileNavOpen}
+          onToggleMobileNav={() => setMobileNavOpen((v) => !v)}
+          onCloseMobileNav={() => setMobileNavOpen(false)}
+          brandTitle={brandTitle}
         />
 
         <main className="main">

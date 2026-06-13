@@ -44,6 +44,7 @@
 
   --sidebar-w: 240px;
   --topbar-h: 60px;
+  --mobilebar-h: 52px;
 }
 
 [data-density="compact"] {
@@ -106,6 +107,8 @@ button {
   appearance: none;
   -webkit-appearance: none;
 }
+/* 触摸：去掉点击时的灰色高亮残影 */
+button, a, .card { -webkit-tap-highlight-color: transparent; }
 
 /* ===== Layout scaffolds ===== */
 
@@ -160,20 +163,8 @@ button {
 }
 [data-layout="rail"] .card-icon { margin-right: 0; }
 
-/* Responsive: collapse to top on mobile */
-@media (max-width: 820px) {
-  [data-layout="left"] .app,
-  [data-layout="rail"] .app {
-    grid-template-columns: 1fr;
-    grid-template-rows: auto 1fr;
-  }
-  .sidebar { border-right: none !important; border-bottom: 1px solid var(--rule); }
-  [data-layout="rail"] .card-title { opacity: 1; pointer-events: auto; transform: none; }
-  [data-layout="rail"] .card-dot { opacity: 1; }
-  [data-layout="rail"] .card-ext { opacity: 1; }
-  [data-layout="rail"] .card-section { opacity: 1; height: auto; padding: 16px 14px 6px; }
-  [data-layout="rail"] .card { padding: 10px 12px; justify-content: flex-start; gap: 10px; }
-}
+/* 手机端的响应式（顶部「上下可收缩」栏）集中放在文件末尾，
+   以保证等权选择器按源码顺序覆盖前面的基础规则。 */
 
 /* ===== Sidebar ===== */
 
@@ -184,6 +175,10 @@ button {
   min-height: 0;
   overflow: hidden;
 }
+
+/* 移动端顶部栏 + 抽屉遮罩：桌面 / iPad 永远隐藏，仅在 iPhone 媒体查询里启用 */
+.sidebar-mobilebar { display: none; }
+.sidebar-scrim { display: none; }
 
 /* Card list in LEFT / RAIL layout */
 [data-layout="left"] .card-list,
@@ -499,6 +494,8 @@ button {
   border-radius: 999px;
 }
 .idle-hint svg { width: 14px; height: 14px; stroke-width: 1.5; }
+/* 空闲提示：默认显示桌面版（左侧栏），手机版隐藏；手机媒体查询里互换 */
+.idle-hint-mobile { display: none; }
 
 /* ===== LogViewer ===== */
 
@@ -1345,3 +1342,193 @@ button {
 ::-webkit-scrollbar-track { background: transparent; }
 ::-webkit-scrollbar-thumb { background: var(--rule-strong); border-radius: 4px; }
 ::-webkit-scrollbar-thumb:hover { background: var(--ink-4); }
+
+/* =====================================================================
+   iPhone / 触摸：左列卡片 → 顶部「上下可收缩」栏
+   命中条件：宽 ≤767px（竖屏手机），或 横屏矮屏 + 粗指针（横屏手机）。
+   iPad（≥768px）不命中 → 保持左侧栏完全不变。
+   说明：所有桌面布局（left / top / rail）在手机上统一退化为
+        「顶部细栏 + 向下展开的抽屉」。等权选择器靠本块在文件末尾取胜，
+        更高权重（[data-layout=...] 前缀）的规则则在这里逐一对应覆盖。
+   ===================================================================== */
+@media (max-width: 767px), (max-height: 480px) and (pointer: coarse) {
+  /* 整体网格：单列，顶部细栏 + 内容区 */
+  [data-layout="left"] .app,
+  [data-layout="top"] .app,
+  [data-layout="rail"] .app {
+    grid-template-columns: 1fr;
+    grid-template-rows: var(--mobilebar-h) 1fr;
+    transition: none;
+  }
+
+  /* 侧栏 → 顶部细栏容器；overflow 可见以免裁掉向下展开的抽屉 */
+  [data-layout="left"] .sidebar,
+  [data-layout="top"] .sidebar,
+  [data-layout="rail"] .sidebar {
+    flex-direction: column;
+    align-items: stretch;
+    padding: 0;
+    min-height: 0;
+    overflow: visible;
+    position: relative;
+    z-index: 60;
+    border-right: none;
+    border-bottom: 1px solid var(--rule);
+  }
+
+  /* 顶部细栏 */
+  .sidebar-mobilebar {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    height: var(--mobilebar-h);
+    padding: 0 12px 0 6px;
+    flex: 0 0 auto;
+  }
+  .mobilebar-toggle {
+    width: 40px;
+    height: 40px;
+    flex: 0 0 auto;
+    border-radius: var(--radius-sm);
+    color: var(--ink-2);
+    display: grid;
+    place-items: center;
+    cursor: pointer;
+  }
+  .mobilebar-toggle:active { background: var(--bg-elev); }
+  .mobilebar-toggle svg { width: 22px; height: 22px; }
+  .mobilebar-title {
+    flex: 1;
+    min-width: 0;
+    font-family: var(--font-display);
+    font-size: 16px;
+    font-weight: 500;
+    letter-spacing: -0.01em;
+    color: var(--ink);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .mobilebar-status {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    flex: 0 0 auto;
+    font-size: 12px;
+    color: var(--ink-3);
+    font-family: var(--font-mono);
+    font-variant-numeric: tabular-nums;
+  }
+
+  /* 卡片列表 → 向下展开的抽屉，默认收起 */
+  [data-layout="left"] .card-list,
+  [data-layout="top"] .card-list,
+  [data-layout="rail"] .card-list {
+    position: absolute;
+    top: 100%;
+    left: 0;
+    right: 0;
+    flex-direction: column;
+    align-items: stretch;
+    height: auto;
+    gap: 4px;
+    padding: 8px;
+    background: var(--bg-sunk);
+    border-bottom: 1px solid var(--rule);
+    box-shadow: 0 18px 36px -18px oklch(0 0 0 / 0.3);
+    max-height: 0;
+    overflow: hidden;
+    opacity: 0;
+    pointer-events: none;
+    transition:
+      max-height 0.3s cubic-bezier(0.4, 0, 0.2, 1),
+      opacity 0.2s ease,
+      padding 0.3s ease;
+    z-index: 50;
+  }
+  .sidebar.mobile-open .card-list {
+    max-height: calc(100dvh - var(--mobilebar-h));
+    overflow-y: auto;
+    -webkit-overflow-scrolling: touch;
+    opacity: 1;
+    pointer-events: auto;
+  }
+
+  /* 触摸尺寸：加大卡片点击区（≥48px） */
+  [data-layout="left"] .card,
+  [data-layout="top"] .card,
+  [data-layout="rail"] .card {
+    height: auto;
+    min-height: 48px;
+    padding: 12px 14px;
+    justify-content: flex-start;
+    gap: 12px;
+    flex: 0 0 auto;
+    border-radius: var(--radius-sm);
+  }
+  .card-icon { width: 20px; height: 20px; }
+  .card-icon svg { width: 20px; height: 20px; }
+  .card-title { font-size: 14px; }
+
+  /* rail 折叠态在手机上恢复为完整卡片 */
+  [data-layout="rail"] .card-title { opacity: 1; pointer-events: auto; transform: none; }
+  [data-layout="rail"] .card-dot,
+  [data-layout="rail"] .card-ext { opacity: 1; }
+
+  /* 「外部链接」分组标题在所有布局下都显示（top 桌面态本会隐藏它） */
+  [data-layout="left"] .card-section,
+  [data-layout="top"] .card-section,
+  [data-layout="rail"] .card-section {
+    display: block;
+    opacity: 1;
+    height: auto;
+    padding: 12px 14px 4px;
+    margin: 0;
+  }
+
+  /* 选中指示条统一为左侧竖条（top 桌面态本是底部横条） */
+  [data-layout="top"] .card.active::before {
+    left: -1px;
+    right: auto;
+    top: 8px;
+    bottom: 8px;
+    width: 2px;
+    height: auto;
+  }
+
+  /* 桌面页脚（含 rail 折叠按钮）在手机上隐藏；时钟已移入顶部栏 */
+  [data-layout="left"] .sidebar-footer,
+  [data-layout="top"] .sidebar-footer,
+  [data-layout="rail"] .sidebar-footer { display: none; }
+
+  /* 抽屉遮罩：盖住顶部栏以下区域，点击收起 */
+  .sidebar-scrim {
+    display: block;
+    position: fixed;
+    inset: var(--mobilebar-h) 0 0;
+    background: oklch(0.12 0.01 60 / 0.35);
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity 0.25s ease;
+    z-index: 40;
+  }
+  .sidebar.mobile-open .sidebar-scrim {
+    opacity: 1;
+    pointer-events: auto;
+  }
+
+  /* 内容区：触摸滚动 + 头部更紧凑 */
+  .main-body {
+    -webkit-overflow-scrolling: touch;
+    padding: 16px;
+  }
+  .main-header { padding: 14px 16px 12px; }
+  .main-title { font-size: 18px; }
+
+  /* 空闲提示：手机上提示「点击上方菜单」 */
+  .idle-hint-desktop { display: none; }
+  .idle-hint-mobile { display: flex; }
+
+  /* Tweaks 面板避免超出窄屏 */
+  .tweaks { width: min(300px, calc(100vw - 24px)); }
+}

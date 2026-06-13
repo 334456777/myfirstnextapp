@@ -81,6 +81,13 @@ export const IconChevDown = () => (
   </Icon>
 );
 
+// 移动端「菜单」（顶部栏展开抽屉）
+export const IconMenu = () => (
+  <Icon>
+    <path d="M4 7h16M4 12h16M4 17h16" />
+  </Icon>
+);
+
 export const IconSliders = () => (
   <Icon>
     <path d="M4 6h10M18 6h2M4 12h2M10 12h10M4 18h14M18 18h2" />

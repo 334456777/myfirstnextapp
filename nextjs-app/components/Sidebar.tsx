@@ -10,6 +10,8 @@ import {
   IconSparkle,
   IconBook,
   IconReceipt,
+  IconMenu,
+  IconClose,
 } from './Icons';
 import { useNow } from '@/lib/useNow';
 import { sidebarLinks } from '@/lib/constants';
@@ -27,6 +29,14 @@ interface SidebarProps {
   onClick: (card: SidebarCard) => void;
   collapsed: boolean;
   onToggleCollapse: () => void;
+  /** 移动端：抽屉是否展开 */
+  mobileNavOpen: boolean;
+  /** 移动端：顶部栏按钮（展开/收起抽屉） */
+  onToggleMobileNav: () => void;
+  /** 移动端：收起抽屉（点选条目 / 点遮罩时调用） */
+  onCloseMobileNav: () => void;
+  /** 移动端顶部栏标题（当前选中卡片标题，未选中时为站点名） */
+  brandTitle: string;
 }
 
 function cardIcon(card: SidebarCard) {
@@ -49,6 +59,10 @@ export default function Sidebar({
   onClick,
   collapsed,
   onToggleCollapse,
+  mobileNavOpen,
+  onToggleMobileNav,
+  onCloseMobileNav,
+  brandTitle,
 }: SidebarProps) {
   const now = useNow(30000);
 
@@ -57,7 +71,25 @@ export default function Sidebar({
     : '--:--';
 
   return (
-    <aside className="sidebar">
+    <aside className={`sidebar ${mobileNavOpen ? 'mobile-open' : ''}`}>
+      {/* 移动端顶部栏（仅 iPhone 显示）：菜单按钮 + 当前标题 + 状态时钟 */}
+      <div className="sidebar-mobilebar">
+        <button
+          type="button"
+          className="mobilebar-toggle"
+          onClick={onToggleMobileNav}
+          aria-label={mobileNavOpen ? '收起菜单' : '展开菜单'}
+          aria-expanded={mobileNavOpen}
+        >
+          {mobileNavOpen ? <IconClose /> : <IconMenu />}
+        </button>
+        <span className="mobilebar-title">{brandTitle}</span>
+        <span className="mobilebar-status">
+          <span className="status-led" />
+          <span className="mobilebar-clock">{clock}</span>
+        </span>
+      </div>
+
       <div className="card-list">
         {cards.map((card) => {
           const active = activeId === card.id;
@@ -90,6 +122,7 @@ export default function Sidebar({
             target="_blank"
             rel="noopener noreferrer"
             title={`${link.title} — 在新标签页打开`}
+            onClick={onCloseMobileNav}
           >
             <span className="card-icon">{linkIcon(link)}</span>
             <span className="card-title">{link.title}</span>
@@ -115,6 +148,9 @@ export default function Sidebar({
           <IconPanel />
         </button>
       </div>
+
+      {/* 移动端抽屉遮罩（点击收起；仅 iPhone 抽屉展开时可见） */}
+      <div className="sidebar-scrim" onClick={onCloseMobileNav} aria-hidden="true" />
     </aside>
   );
 }
