@@ -1,8 +1,19 @@
 'use client';
 
-import { IconLog, IconErr, IconWave, IconCloud, IconPanel } from './Icons';
+import {
+  IconLog,
+  IconErr,
+  IconWave,
+  IconCloud,
+  IconPanel,
+  IconExternal,
+  IconSparkle,
+  IconBook,
+  IconReceipt,
+} from './Icons';
 import { useNow } from '@/lib/useNow';
-import type { CardConfig } from '@/lib/constants';
+import { sidebarLinks } from '@/lib/constants';
+import type { CardConfig, SidebarLink } from '@/lib/constants';
 
 export interface SidebarCard extends CardConfig {
   status: 'ok' | 'err' | 'idle';
@@ -22,6 +33,12 @@ function cardIcon(card: SidebarCard) {
   if (card.type === 'log') return card.variant === 'error' ? <IconErr /> : <IconLog />;
   if (card.type === 'version') return <IconWave />;
   return <IconCloud />;
+}
+
+function linkIcon(link: SidebarLink) {
+  if (link.icon === 'sparkle') return <IconSparkle />;
+  if (link.icon === 'book') return <IconBook />;
+  return <IconReceipt />;
 }
 
 export default function Sidebar({
@@ -63,6 +80,24 @@ export default function Sidebar({
             </button>
           );
         })}
+
+        <div className="card-section">外部链接</div>
+        {sidebarLinks.map((link) => (
+          <a
+            key={link.id}
+            className="card card-link"
+            href={link.href}
+            target="_blank"
+            rel="noopener noreferrer"
+            title={`${link.title} — 在新标签页打开`}
+          >
+            <span className="card-icon">{linkIcon(link)}</span>
+            <span className="card-title">{link.title}</span>
+            <span className="card-ext" aria-label="在新标签页打开">
+              <IconExternal />
+            </span>
+          </a>
+        ))}
       </div>
 
       <div className="sidebar-footer">

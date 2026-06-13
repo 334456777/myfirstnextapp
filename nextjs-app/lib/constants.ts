@@ -48,3 +48,17 @@ export const sidebarCards: CardConfig[] = [
     sub: 'medium-mslp-rain',
   },
 ];
+
+// 侧边栏外部链接（跳转到主机上的其他独立站点，新标签页打开）
+export interface SidebarLink {
+  id: string;
+  title: string;
+  href: string;
+  icon: 'sparkle' | 'book' | 'receipt';
+}
+
+export const sidebarLinks: SidebarLink[] = [
+  { id: 'cards', title: '落差扑克牌占卜', href: 'https://cards.yusteven.com', icon: 'sparkle' },
+  { id: 'tlr', title: '天龙人信息汇总', href: 'https://www.yusteven.com/tlr/', icon: 'book' },
+  { id: 'pay', title: '月度账单', href: 'https://pay.yusteven.com', icon: 'receipt' },
+];

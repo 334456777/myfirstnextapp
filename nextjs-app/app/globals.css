@@ -94,7 +94,18 @@ html, body {
 }
 
 a { color: inherit; }
-button { font-family: inherit; }
+/* Button reset — Safari 否则会给 <button>（如 .card）渲染原生灰色外观，
+   导致与 Chrome 不一致。各 .btn/.card 等类规则会按需覆盖背景/边框。 */
+button {
+  font-family: inherit;
+  font-size: inherit;
+  line-height: inherit;
+  color: inherit;
+  background: none;
+  border: none;
+  appearance: none;
+  -webkit-appearance: none;
+}
 
 /* ===== Layout scaffolds ===== */
 
@@ -129,6 +140,13 @@ button { font-family: inherit; }
   transform: translateX(-4px);
 }
 [data-layout="rail"] .card-dot { opacity: 0; }
+[data-layout="rail"] .card-ext { opacity: 0; }
+[data-layout="rail"] .card-section {
+  opacity: 0;
+  height: 0;
+  padding: 0;
+  margin: 0;
+}
 [data-layout="rail"] .sidebar-footer {
   padding: 12px 0;
   justify-content: center;
@@ -152,6 +170,8 @@ button { font-family: inherit; }
   .sidebar { border-right: none !important; border-bottom: 1px solid var(--rule); }
   [data-layout="rail"] .card-title { opacity: 1; pointer-events: auto; transform: none; }
   [data-layout="rail"] .card-dot { opacity: 1; }
+  [data-layout="rail"] .card-ext { opacity: 1; }
+  [data-layout="rail"] .card-section { opacity: 1; height: auto; padding: 16px 14px 6px; }
   [data-layout="rail"] .card { padding: 10px 12px; justify-content: flex-start; gap: 10px; }
 }
 
@@ -207,6 +227,7 @@ button { font-family: inherit; }
   cursor: pointer;
   user-select: none;
   color: var(--ink-2);
+  background: transparent;
   position: relative;
   transition:
     background 0.12s ease,
@@ -217,6 +238,31 @@ button { font-family: inherit; }
   text-align: left;
   width: 100%;
 }
+
+/* 外部链接卡片（跳转到其他站点，新标签页打开） */
+.card-section {
+  font-size: 10px;
+  font-weight: 600;
+  color: var(--ink-3);
+  text-transform: uppercase;
+  letter-spacing: 0.12em;
+  padding: 16px 14px 6px;
+  font-family: var(--font-mono);
+  white-space: nowrap;
+  overflow: hidden;
+}
+.card-link { text-decoration: none; }
+.card-ext {
+  margin-left: auto;
+  display: grid;
+  place-items: center;
+  color: var(--ink-4);
+  flex-shrink: 0;
+  transition: opacity 0.18s ease, color 0.12s ease, transform 0.12s ease;
+}
+.card-ext svg { width: 14px; height: 14px; stroke-width: 1.6; display: block; }
+.card-link:hover .card-ext { color: var(--ink-2); transform: translate(1px, -1px); }
+[data-layout="top"] .card-section { display: none; }
 .card:hover {
   background: var(--bg-elev);
   color: var(--ink);

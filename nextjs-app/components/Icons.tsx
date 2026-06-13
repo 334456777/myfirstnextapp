@@ -118,3 +118,36 @@ export const IconPanel = () => (
     />
   </svg>
 );
+
+// 「新标签页跳转」外链提示图标（右侧）
+export const IconExternal = () => (
+  <Icon>
+    <path d="M14 4h6v6" />
+    <path d="M20 4l-9 9" />
+    <path d="M18 13v5a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h5" />
+  </Icon>
+);
+
+// 落差扑克牌占卜（神秘/占卜 — 四角星）
+export const IconSparkle = () => (
+  <Icon>
+    <path d="M12 2l2.1 6.4L20.5 10l-6.4 2.1L12 18l-2.1-6.4L3.5 10l6.4-1.6L12 2z" />
+  </Icon>
+);
+
+// 天龙人信息汇总（信息册/笔记）
+export const IconBook = () => (
+  <Icon>
+    <path d="M5 4a1 1 0 0 1 1-1h12a1 1 0 0 1 1 1v15H6a1 1 0 0 0-1 1V4z" />
+    <path d="M5 19a1 1 0 0 0 1 1h13" />
+    <path d="M9 7h7M9 11h7" />
+  </Icon>
+);
+
+// 月度账单（收据）
+export const IconReceipt = () => (
+  <Icon>
+    <path d="M6 3h12v18l-3-1.6L12 21l-3-1.6L6 21V3z" />
+    <path d="M9.5 8h5M9.5 12h5" />
+  </Icon>
+);
