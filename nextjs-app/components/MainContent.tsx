@@ -102,7 +102,10 @@ export default function MainContent({ initialWeatherData, initialVisibleCards }:
     setState((s) => ({ ...s, activeId: s.activeId === card.id ? '' : card.id }));
     setMobileNavOpen(false); // 手机上点选后收起抽屉
   };
-  const closeActive = () => setState((s) => ({ ...s, activeId: '' }));
+  const closeActive = () => {
+    setState((s) => ({ ...s, activeId: '' }));
+    setHoverCard(null); // 同时清掉残留的悬停卡片，否则 displayCardId 会回退到它，内容不消失
+  };
 
   // 移动端顶部栏标题：显示当前锁定的卡片标题，未选中时显示站点名
   const activeCard = sidebarCards.find((c) => c.id === state.activeId);
