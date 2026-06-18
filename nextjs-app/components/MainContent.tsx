@@ -6,23 +6,34 @@ import IdleClock from './IdleClock';
 import LogViewer from './LogViewer';
 import VersionViewer from './VersionViewer';
 import WeatherViewer from './WeatherViewer';
-import Tweaks, { type TweakState, TWEAK_DEFAULTS } from './Tweaks';
-import { IconSliders, IconClose } from './Icons';
+import { IconClose } from './Icons';
 import { sidebarCards, type CardConfig } from '@/lib/constants';
 import { type TimeSlot } from '@/lib/weather';
+
+// 主题/布局状态。原由右下 Tweaks 面板编辑，面板移除后仅从 localStorage 读取并应用；
+// activeId（卡片选中）与 layout（侧栏 rail 折叠）仍在运行时改变。
+interface TweakState {
+  layout: 'left' | 'top' | 'rail';
+  theme: 'light' | 'dark';
+  font: 'default' | 'fraunces' | 'plex' | 'serif-only';
+  density: 'comfortable' | 'compact';
+  hue: number;
+  activeId: string;
+}
+
+const TWEAK_DEFAULTS: TweakState = {
+  layout: 'left',
+  theme: 'light',
+  font: 'default',
+  density: 'comfortable',
+  hue: 40,
+  activeId: '',
+};
 
 interface MainContentProps {
   initialWeatherData?: TimeSlot[];
   initialVisibleCards?: string[];
 }
-
-// 短标签（用于 Tweaks「Active content」分段控件）
-const SHORT_LABEL: Record<string, string> = {
-  log1: 'Log',
-  log2: 'Err',
-  version1: 'SOSRFF',
-  weather1: '天气',
-};
 
 function statusFor(card: CardConfig): SidebarCard['status'] {
   // 错误日志默认安静（灰点）；其余正常（绿点）
@@ -32,7 +43,6 @@ function statusFor(card: CardConfig): SidebarCard['status'] {
 export default function MainContent({ initialWeatherData, initialVisibleCards }: MainContentProps) {
   const [state, setState] = useState<TweakState>(TWEAK_DEFAULTS);
   const [hoverCard, setHoverCard] = useState<CardConfig | null>(null);
-  const [tweaksOpen, setTweaksOpen] = useState(false);
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
   const firstApply = useRef(true);
 
@@ -79,14 +89,6 @@ export default function MainContent({ initialWeatherData, initialVisibleCards }:
         : new Set(sidebarCards.map((c) => c.id));
     return sidebarCards.filter((c) => allowed.has(c.id)).map((c) => ({ ...c, status: statusFor(c) }));
   }, [initialVisibleCards]);
-
-  const contentOptions = useMemo(
-    () => [
-      { label: 'Idle', value: '' },
-      ...visibleCards.map((c) => ({ label: SHORT_LABEL[c.id] || c.title, value: c.id })),
-    ],
-    [visibleCards]
-  );
 
   // 显示哪张卡：锁定优先，否则悬停预览
   const displayCardId = state.activeId || hoverCard?.id || '';
@@ -165,19 +167,6 @@ export default function MainContent({ initialWeatherData, initialVisibleCards }:
           <div className="main-body">{renderContent()}</div>
         </main>
       </div>
-
-      {!tweaksOpen && (
-        <button className="tweaks-fab" onClick={() => setTweaksOpen(true)} title="Tweaks" aria-label="设置">
-          <IconSliders />
-        </button>
-      )}
-      <Tweaks
-        open={tweaksOpen}
-        onClose={() => setTweaksOpen(false)}
-        state={state}
-        setState={setState}
-        contentOptions={contentOptions}
-      />
     </>
   );
 }

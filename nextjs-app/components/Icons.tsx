@@ -88,15 +88,6 @@ export const IconMenu = () => (
   </Icon>
 );
 
-export const IconSliders = () => (
-  <Icon>
-    <path d="M4 6h10M18 6h2M4 12h2M10 12h10M4 18h14M18 18h2" />
-    <circle cx="16" cy="6" r="2" />
-    <circle cx="8" cy="12" r="2" />
-    <circle cx="16" cy="18" r="2" />
-  </Icon>
-);
-
 export const IconArrowLeft = () => (
   <Icon>
     <path d="M19 12H5M12 19l-7-7 7-7" />
