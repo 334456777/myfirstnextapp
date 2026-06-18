@@ -66,7 +66,6 @@ const nextConfig = {
   },
   allowedDevOrigins: ['www.yusteven.com'],
   poweredByHeader: false,
-  output: 'standalone',
 };
 
 module.exports = nextConfig;
