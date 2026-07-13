@@ -761,6 +761,12 @@ button, a, .card { -webkit-tap-highlight-color: transparent; }
   color: var(--ink-2);
   padding: 2px 0;
 }
+/* grid 的 1fr 轨道默认 min-width:auto，长且不可换行的文本（如日志里的完整 URL）
+   会撑宽整行，进而让 .main-body 出现横向溢出——这是 iPhone 上内容左右晃动的根因 */
+.log-entry > *:last-child {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
 .log-entry-time {
   font-family: var(--font-mono);
   font-size: 11px;
@@ -1360,13 +1366,22 @@ button, a, .card { -webkit-tap-highlight-color: transparent; }
     pointer-events: auto;
   }
 
-  /* 内容区：触摸滚动 + 头部更紧凑 */
+  /* 内容区：触摸滚动 + 头部更紧凑；overflow-x 兜底，防止任何子元素撑宽导致左右晃动/回弹 */
   .main-body {
     -webkit-overflow-scrolling: touch;
     padding: 16px;
+    overflow-x: hidden;
   }
   .main-header { padding: 14px 16px 12px; }
   .main-title { font-size: 18px; }
+
+  /* 日志摘要条：三栏（时间 / 进度条 / 时间）在窄屏放不下，改为竖排堆叠 */
+  .log-summary {
+    grid-template-columns: 1fr;
+    gap: 10px;
+  }
+  .log-time-block.right { text-align: left; }
+  .log-progress { min-width: 0; }
 
   /* 空闲提示：手机上提示「点击上方菜单」 */
   .idle-hint-desktop { display: none; }
