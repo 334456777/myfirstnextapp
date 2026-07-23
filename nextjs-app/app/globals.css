@@ -141,9 +141,15 @@ button, a, .card { -webkit-tap-highlight-color: transparent; }
   opacity: 0;
   pointer-events: none;
   transform: translateX(-4px);
+  flex-grow: 0; /* 收起时不占剩余空间，否则图标被顶在左侧无法居中 */
 }
-[data-layout="rail"] .card-dot { opacity: 0; }
-[data-layout="rail"] .card-ext { opacity: 0; }
+[data-layout="rail"] .card-dot,
+[data-layout="rail"] .card-ext {
+  opacity: 0;
+  width: 0;
+  margin-left: 0;
+  overflow: hidden; /* 仅 opacity:0 仍占位，会把图标挤离中心 */
+}
 [data-layout="rail"] .card-section {
   opacity: 0;
   height: 0;
@@ -299,7 +305,8 @@ button, a, .card { -webkit-tap-highlight-color: transparent; }
   text-overflow: clip;
   flex: 1;
   min-width: 0;
-  transition: opacity 0.18s ease, transform 0.24s cubic-bezier(0.4, 0, 0.2, 1);
+  transition: opacity 0.18s ease, transform 0.24s cubic-bezier(0.4, 0, 0.2, 1),
+    flex-grow 0.28s cubic-bezier(0.4, 0, 0.2, 1); /* 与 .app 栅格收起动画同步 */
 }
 .card-dot {
   margin-left: auto;
@@ -1320,9 +1327,9 @@ button, a, .card { -webkit-tap-highlight-color: transparent; }
   .card-title { font-size: 14px; }
 
   /* rail 折叠态在手机上恢复为完整卡片 */
-  [data-layout="rail"] .card-title { opacity: 1; pointer-events: auto; transform: none; }
-  [data-layout="rail"] .card-dot,
-  [data-layout="rail"] .card-ext { opacity: 1; }
+  [data-layout="rail"] .card-title { opacity: 1; pointer-events: auto; transform: none; flex-grow: 1; }
+  [data-layout="rail"] .card-dot { opacity: 1; width: 6px; margin-left: auto; }
+  [data-layout="rail"] .card-ext { opacity: 1; width: auto; margin-left: auto; overflow: visible; }
 
   /* 「外部链接」分组标题在所有布局下都显示（top 桌面态本会隐藏它） */
   [data-layout="left"] .card-section,
