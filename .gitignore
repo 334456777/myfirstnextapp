@@ -53,3 +53,6 @@ pnpm-debug.log*
 
 # --- HTTPS 证书相关 (安全) ---
 .well-known/
+
+# share files
+share/

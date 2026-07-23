@@ -59,6 +59,6 @@ export interface SidebarLink {
 
 export const sidebarLinks: SidebarLink[] = [
   { id: 'cards', title: '落差扑克牌占卜', href: 'https://cards.yusteven.com', icon: 'sparkle' },
-  { id: 'tlr', title: '天龙人信息汇总', href: 'https://www.yusteven.com/tlr/', icon: 'book' },
+  { id: 'tlr', title: '文件分享', href: 'https://files.yusteven.com', icon: 'book' },
   { id: 'pay', title: '月度账单', href: 'https://pay.yusteven.com', icon: 'receipt' },
 ];
