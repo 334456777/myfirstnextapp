@@ -289,7 +289,7 @@ button, a, .card { -webkit-tap-highlight-color: transparent; }
   color: var(--ink-3);
 }
 .card.active .card-icon { color: var(--accent); }
-.card-icon svg { width: 18px; height: 18px; stroke-width: 1.5; display: block; }
+.card-icon svg { width: 18px; height: 18px; stroke-width: 1.5; }
 .card-title {
   font-size: 13px;
   font-weight: 500;
@@ -1316,7 +1316,7 @@ button, a, .card { -webkit-tap-highlight-color: transparent; }
     border-radius: var(--radius-sm);
   }
   .card-icon { width: 20px; height: 20px; }
-  .card-icon svg { width: 20px; height: 20px; display: block; }
+  .card-icon svg { width: 20px; height: 20px; }
   .card-title { font-size: 14px; }
 
   /* rail 折叠态在手机上恢复为完整卡片 */
