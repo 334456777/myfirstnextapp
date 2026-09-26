@@ -54,11 +54,12 @@ export interface SidebarLink {
   id: string;
   title: string;
   href: string;
-  icon: 'sparkle' | 'book' | 'receipt';
+  icon: 'sparkle' | 'atom' | 'book' | 'receipt';
 }
 
 export const sidebarLinks: SidebarLink[] = [
   { id: 'cards', title: '落差扑克牌占卜', href: 'https://cards.yusteven.com', icon: 'sparkle' },
+  { id: 'reactor', title: '核反应堆动画模拟', href: 'https://nuclear-reactor-psi.vercel.app/', icon: 'atom' },
   { id: 'tlr', title: '文件分享', href: 'https://files.yusteven.com', icon: 'book' },
   { id: 'pay', title: '月度账单', href: 'https://pay.yusteven.com', icon: 'receipt' },
 ];

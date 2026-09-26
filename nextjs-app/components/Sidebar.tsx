@@ -8,6 +8,7 @@ import {
   IconPanel,
   IconExternal,
   IconSparkle,
+  IconAtom,
   IconBook,
   IconReceipt,
   IconMenu,
@@ -47,6 +48,7 @@ function cardIcon(card: SidebarCard) {
 
 function linkIcon(link: SidebarLink) {
   if (link.icon === 'sparkle') return <IconSparkle />;
+  if (link.icon === 'atom') return <IconAtom />;
   if (link.icon === 'book') return <IconBook />;
   return <IconReceipt />;
 }
