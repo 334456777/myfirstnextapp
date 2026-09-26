@@ -149,3 +149,13 @@ export const IconReceipt = () => (
     <path d="M9.5 8h5M9.5 12h5" />
   </Icon>
 );
+
+// 核反应堆模拟
+export const IconAtom = () => (
+  <Icon>
+    <circle cx="12" cy="12" r="1.5" />
+    <ellipse cx="12" cy="12" rx="9" ry="3.5" />
+    <ellipse cx="12" cy="12" rx="9" ry="3.5" transform="rotate(60 12 12)" />
+    <ellipse cx="12" cy="12" rx="9" ry="3.5" transform="rotate(120 12 12)" />
+  </Icon>
+);
