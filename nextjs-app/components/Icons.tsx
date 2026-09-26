@@ -150,7 +150,7 @@ export const IconReceipt = () => (
   </Icon>
 );
 
-// 核反应堆动画模拟（原子）
+// 核反应堆模拟（原子）
 export const IconAtom = () => (
   <Icon>
     <circle cx="12" cy="12" r="1.5" />
