@@ -24,7 +24,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 - 内容是外部链接列表（沿用原仪表板侧边栏 `sidebarLinks`）：落差扑克牌占卜 / 核反应堆模拟器 / 文件分享 / 月度账单，`target=_blank` 新标签打开
 - 风格延续原仪表板：暖灰 off-white、terracotta 强调色、1.5px 单线条图标，`prefers-color-scheme` 自动深色
 - `www/` 目录归 `yusteven` 所有（`/var/www/html` 本身归 www-data），直接编辑即可，nginx 无需 reload
-- **改完要清缓存**：响应头 `Cache-Control: public, max-age=600, s-maxage=86400`——Cloudflare 边缘缓存 1 天，改页面后需在 Cloudflare 后台 Purge `https://www.yusteven.com/`；浏览器最多 10 分钟后自动更新
+- **缓存**：响应头 `Cache-Control: public, max-age=600`，只有浏览器缓存 10 分钟（Cloudflare 不缓存 HTML）；改页面后已访问过的人最多 10 分钟后看到新版，自己可强制刷新
 
 ---
 
@@ -94,6 +94,6 @@ npm run lint   # eslint
 
 - 配置不在仓库中：`/etc/nginx/sites-available/yusteven.com`（软链到 sites-enabled）。处理 HTTP→HTTPS 跳转、裸域→www 跳转；www 443 块 `root /var/www/html/www`，`try_files $uri $uri/ =404` 直接提供静态页
 - **主站 www.yusteven.com**：Cloudflare 回源走 443（Full SSL，源站用 Cloudflare Origin 证书 `/etc/nginx/ssl/cloudflare.pem`）
-- **缓存**：nginx 只给 2xx/3xx 加 `Cache-Control: public, max-age=600, s-maxage=86400`（404 不加）。Cloudflare 默认不缓存 HTML，需在 Cloudflare 配 Cache Rule（hostname = www.yusteven.com → Eligible for cache，Edge TTL 用源站 Cache-Control）才会命中边缘缓存
+- **缓存**：nginx 只给 2xx/3xx 加 `Cache-Control: public, max-age=600`（404 不加），仅作用于浏览器。刻意不配 Cloudflare Cache Rule，HTML 不走边缘缓存（`cf-cache-status: DYNAMIC`），Cloudflare 每次回源
 - **pay.yusteven.com**：Cloudflare **Full SSL + Zero Trust Access**（pay 走 Access 鉴权）
 - Cloudflare Speed Brain 可能在空闲后预加载路由器固件页，如遇 `/cgi-bin/cgi?req=twz` 跳转，在 Cloudflare 仪表板禁用 Speed Brain（nginx 已对 `/cgi-bin/` 返回 403）
