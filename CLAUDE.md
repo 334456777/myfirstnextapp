@@ -21,7 +21,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 ## 主页（`www/`）
 
 - **刻意的单文件设计**：HTML + 内联 CSS + 内联 SVG 图标（含 favicon data URI），无 JS、无外部资源，勿拆分或引入构建工具
-- 内容是外部链接列表（沿用原仪表板侧边栏 `sidebarLinks`）：落差扑克牌占卜 / 核反应堆模拟器 / 文件分享 / 月度账单，`target=_blank` 新标签打开
+- 内容是外部链接列表（沿用原仪表板侧边栏 `sidebarLinks`）：落差扑克牌占卜 / 核反应堆模拟器 / 文件分享 / 月度账单 / GitHub，`target=_blank` 新标签打开
 - 风格延续原仪表板：暖灰 off-white、terracotta 强调色、1.5px 单线条图标，`prefers-color-scheme` 自动深色
 - `www/` 目录归 `yusteven` 所有（`/var/www/html` 本身归 www-data），直接编辑即可，nginx 无需 reload
 - **缓存**：响应头 `Cache-Control: public, max-age=600`，只有浏览器缓存 10 分钟（Cloudflare 不缓存 HTML）；改页面后已访问过的人最多 10 分钟后看到新版，自己可强制刷新
