@@ -46,7 +46,7 @@ INTERVAL_MS = 2500   # 换字体间隔
 MORPH_MS = 1000      # 其中变形耗时
 AVOID_RECENT = 2     # 下一款不与最近 N 款重复（含当前）：1 = 仅相邻不重复，2 = 隔一个也不重复（禁止 3-4-3）
 FONTS = [
-    # (key, Google Fonts 家族名, 字重, 斜体, 视觉大小校正 em) —— 第一款为初始字体（也是无 JS 时显示的字体）
+    # (key, Google Fonts 家族名, 字重, 斜体, 视觉大小校正 em) —— 有 JS 时每次打开随机一款；第一款是无 JS 时显示的字体
     ("serif",     "Source Serif 4",     600, False, 1.00),
     ("playfair",  "Playfair Display",   700, True,  1.00),
     ("grotesk",   "Space Grotesk",      600, False, 1.00),
@@ -126,9 +126,10 @@ def build(fonts: list) -> dict:
         "    display: none; position: absolute; left: 0; top: 0; width: 100%; height: 100%;",
         "    overflow: visible; fill: var(--text); stroke: none; pointer-events: none;",
         "  }",
-        "  h1.morphing > svg.morph { display: block; }",
+        "  /* 启用 JS 后标题始终由 SVG 绘制（静止与变形同一引擎，衔接连续）；文字层透明，仅占位 / 读屏（全选时也不显形） */",
+        "  h1.svg-on > svg.morph { display: block; }",
+        "  h1.svg-on > span, h1.svg-on .dot, h1.svg-on > span::selection, h1.svg-on .dot::selection { color: transparent; }",
         "  h1 > svg.morph .dotp { fill: var(--accent); }",
-        "  svg.probe { position: absolute; width: 0; height: 0; visibility: hidden; }",
     ]) + "\n"
 
     accent = f'<span class="dot">{ACCENT}</span>' if ACCENT else ""

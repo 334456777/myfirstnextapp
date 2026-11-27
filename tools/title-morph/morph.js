@@ -1,28 +1,58 @@
-// 标题字体变幻（由 tools/title-morph/generate.py 生成，勿手改）：每 __INTERVAL_S__s 随机换一款字体（不与最近 __AVOID__ 款重复），
-// 字形轮廓直接插值变形、无模糊。停留时显示真实文字（内嵌字体）；变形期间隐藏文字，由 SVG 路径逐帧插值，结束换回文字。
+// 标题字体变幻（由 tools/title-morph/generate.py 生成，勿手改）：打开时随机一款，之后每 __INTERVAL_S__s 随机换一款（不与最近 __AVOID__ 款重复），
+// 字形轮廓直接插值变形、无模糊。
+// 启用后标题**始终**由同一个 SVG 引擎绘制（静止与变形用同一套多边形，衔接完全连续、不会跳）；
+// 文字层改为透明，只负责撑出布局（各款字体叠放取最大尺寸）、供读屏软件读取（首层）。无 JS 时仍显示首款字体的真实文字。
 // G = 各字体标题字符的轮廓（px，y 向下，原点 = 基线上的笔位），已合并重叠轮廓
 (() => {
   const G = __GLYPHS__;
   const KEYS = __KEYS__;            // 与 h1 内各层 <span> 顺序一致
   const SPLIT = __SPLIT__;          // 此下标起为强调色字符（.dot）
-  const MORPH = __MORPH__, HOLD = __HOLD__, N = 100;
+  const MORPH = __MORPH__, HOLD = __HOLD__, N = 256;   // N = 每条轮廓的采样点数（越大静止时越精细）
   const NS = 'http://www.w3.org/2000/svg';
   const h1 = document.querySelector('h1');
   const layers = [...h1.querySelectorAll(':scope > span')];
   const reduce = matchMedia('(prefers-reduced-motion: reduce)');
   const mk = (tag, cls, parent) => { const e = document.createElementNS(NS, tag); if (cls) e.setAttribute('class', cls); parent.appendChild(e); return e; };
 
-  // 采样用的隐藏路径；变形用的覆盖层（正文一条路径、强调色一条路径）
-  const probe = mk('path', null, mk('svg', 'probe', document.body));
+  // 绘制用的 SVG（正文一条路径、强调色一条路径）
   const stage = mk('svg', 'morph', h1);
   stage.setAttribute('aria-hidden', 'true');
   const pText = mk('path', null, stage), pDot = mk('path', 'dotp', stage);
+  h1.classList.add('svg-on');   // 立即隐藏文字（与 font-display: block 一致），字体就绪后由 SVG 画出
 
+  // 子路径（绝对坐标 M/L/H/V/Q/C/Z，由 fontTools SVGPathPen 生成）→ 细分成折线；曲线每段切 16 份，误差远小于 0.01px
+  const flatten = d => {
+    const tok = d.match(/[MLHVQCZ]|-?(?:\d+\.?\d*|\.\d+)(?:e[-+]?\d+)?/gi), P = [];
+    let i = 0, cmd = '', x = 0, y = 0;
+    const n = () => +tok[i++];
+    while (i < tok.length) {
+      if (/^[A-Z]$/i.test(tok[i])) cmd = tok[i++].toUpperCase();
+      if (cmd === 'Z') break;      // 每条子路径以 Z 结尾
+      if (cmd === 'M' || cmd === 'L') { x = n(); y = n(); P.push(x, y); if (cmd === 'M') cmd = 'L'; }
+      else if (cmd === 'H') { x = n(); P.push(x, y); }
+      else if (cmd === 'V') { y = n(); P.push(x, y); }
+      else if (cmd === 'Q') {
+        const cx = n(), cy = n(), ex = n(), ey = n();
+        for (let k = 1; k <= 16; k++) { const t = k / 16, u = 1 - t; P.push(u * u * x + 2 * u * t * cx + t * t * ex, u * u * y + 2 * u * t * cy + t * t * ey); }
+        x = ex; y = ey;
+      } else if (cmd === 'C') {
+        const ax = n(), ay = n(), bx = n(), by = n(), ex = n(), ey = n();
+        for (let k = 1; k <= 16; k++) { const t = k / 16, u = 1 - t; P.push(u * u * u * x + 3 * u * u * t * ax + 3 * u * t * t * bx + t * t * t * ex, u * u * u * y + 3 * u * u * t * ay + 3 * u * t * t * by + t * t * t * ey); }
+        x = ex; y = ey;
+      } else throw new Error('unsupported path command ' + cmd);
+    }
+    return P;
+  };
   // 一条子路径 → 等弧长 N 点 + 有向面积 + 质心
   const contour = d => {
-    probe.setAttribute('d', d);
-    const len = probe.getTotalLength(), pts = new Float64Array(2 * N);
-    for (let i = 0; i < N; i++) { const p = probe.getPointAtLength(len * i / N); pts[2 * i] = p.x; pts[2 * i + 1] = p.y; }
+    const P = flatten(d), m = P.length / 2, cum = new Float64Array(m + 1), pts = new Float64Array(2 * N);
+    for (let k = 0; k < m; k++) { const j = (k + 1) % m; cum[k + 1] = cum[k] + Math.hypot(P[2 * j] - P[2 * k], P[2 * j + 1] - P[2 * k + 1]); }
+    for (let i = 0, k = 0; i < N; i++) {   // 沿闭合折线按弧长等距取点
+      const s = cum[m] * i / N;
+      while (k < m - 1 && cum[k + 1] < s) k++;
+      const j = (k + 1) % m, seg = cum[k + 1] - cum[k], f = seg > 0 ? (s - cum[k]) / seg : 0;
+      pts[2 * i] = P[2 * k] + (P[2 * j] - P[2 * k]) * f; pts[2 * i + 1] = P[2 * k + 1] + (P[2 * j + 1] - P[2 * k + 1]) * f;
+    }
     let a = 0, cx = 0, cy = 0, mx = 0, my = 0;
     for (let i = 0; i < N; i++) {
       const j = (i + 1) % N, x0 = pts[2 * i], y0 = pts[2 * i + 1], x1 = pts[2 * j], y1 = pts[2 * j + 1], c = x0 * y1 - x1 * y0;
@@ -61,7 +91,7 @@
     return out;
   };
   const collapse = (c, from, to) => { const [u, v] = nc(c, from), p = new Float64Array(2 * N); for (let i = 0; i < N; i++) { p[2 * i] = to.x0 + u * to.w; p[2 * i + 1] = to.y0 + v * to.h; } return p; };
-  // 旋转 b 的起点，使其与 a（各自去质心后）逐点距离平方和最小，避免变形时扭转
+  // 旋转 b 的起点，使其与 a（各自去质心后）逐点距离平方和最小，避免变形时扭转（只换起点，多边形本身不变）
   const align = (a, b) => {
     let best = 0, bestE = Infinity;
     for (let k = 0; k < N; k++) {
@@ -77,7 +107,7 @@
     return q;
   };
 
-  // 量出某层每个字符的笔位 x 与共同基线 y（相对 h1），含字距调整
+  // 量出某层每个字符的笔位 x 与共同基线 y（相对 h1，含字距调整）；字体就绪后对所有层量一次并缓存，保证前后帧一致
   const measure = el => {
     const o = h1.getBoundingClientRect(), r = document.createRange(), xs = [];
     const w = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
@@ -88,62 +118,75 @@
     s.remove();
     return { xs, y };
   };
+  let pos;
+  const place = (pts, p, i) => { const q = new Float64Array(2 * N); for (let k = 0; k < N; k++) { q[2 * k] = pts[2 * k] + p.xs[i]; q[2 * k + 1] = pts[2 * k + 1] + p.y; } return q; };
 
+  // 静止画面：某款字体自己的多边形
+  const still = f => {
+    const g = font(KEYS[f]), out = [];
+    [...layers[f].textContent].forEach((ch, i) => {
+      for (const c of [...g[ch].fill, ...g[ch].hole]) { const q = place(c.pts, pos[f], i); out.push({ accent: i >= SPLIT, s: q, e: q }); }
+    });
+    return out;
+  };
+  // 变形计划：起点用 from 字体原多边形（与静止画面完全相同），终点为 to 字体多边形（仅旋转起点）
   const plan = (from, to) => {
-    const A = measure(layers[from]), B = measure(layers[to]), fa = font(KEYS[from]), fb = font(KEYS[to]);
-    const out = [];
+    const fa = font(KEYS[from]), fb = font(KEYS[to]), out = [];
     [...layers[from].textContent].forEach((ch, i) => {
       const a = fa[ch], b = fb[ch];
       for (const cls of ['fill', 'hole']) for (const [ca, cb] of pair(a[cls], b[cls], a.box, b.box)) {
         const pa = ca ? ca.pts : collapse(cb, b.box, a.box), pb = !cb ? collapse(ca, a.box, b.box) : ca ? align(ca, cb) : cb.pts;
-        const s = new Float64Array(2 * N), e = new Float64Array(2 * N);
-        for (let k = 0; k < N; k++) { s[2 * k] = pa[2 * k] + A.xs[i]; s[2 * k + 1] = pa[2 * k + 1] + A.y; e[2 * k] = pb[2 * k] + B.xs[i]; e[2 * k + 1] = pb[2 * k + 1] + B.y; }
-        out.push({ accent: i >= SPLIT, s, e });
+        out.push({ accent: i >= SPLIT, s: place(pa, pos[from], i), e: place(pb, pos[to], i) });
       }
     });
     return out;
   };
   const draw = (P, t) => {
-    let dt = '', dd = '';
+    const dt = [], dd = [];
     for (const { accent, s, e } of P) {
-      let d = 'M';
-      for (let k = 0; k < N; k++) d += (k ? 'L' : '') + (s[2 * k] + (e[2 * k] - s[2 * k]) * t).toFixed(2) + ' ' + (s[2 * k + 1] + (e[2 * k + 1] - s[2 * k + 1]) * t).toFixed(2);
-      d += 'Z';
-      if (accent) dd += d; else dt += d;
+      const o = accent ? dd : dt;
+      o.push('M');
+      for (let k = 0; k < 2 * N; k++) o.push((s[k] * (1 - t) + e[k] * t).toFixed(2));   // t=0/1 时精确等于端点
+      o.push('Z');
     }
-    pText.setAttribute('d', dt);
-    pDot.setAttribute('d', dd);
+    pText.setAttribute('d', dt.join(' '));
+    pDot.setAttribute('d', dd.join(' '));
   };
   const ease = t => t < .5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2;
 
+  // 每次打开页面随机一款作为初始字体（无 JS 时才固定显示首层）
+  let cur = Math.floor(Math.random() * layers.length);
   // 最近显示过的 AVOID 款（含当前，最新在末尾）不参与抽取：AVOID=2 时相邻和隔一个都不重复（不会出现 3-4-3）
-  const AVOID = __AVOID__, recent = [0];
+  const AVOID = __AVOID__, recent = [cur];
   const pick = () => { const pool = layers.map((_, i) => i).filter(i => !recent.includes(i)); return pool[Math.floor(Math.random() * pool.length)]; };
   const shown = i => { recent.push(i); if (recent.length > AVOID) recent.shift(); };
-  let cur = 0;
+
   const morph = () => {
-    const next = pick();
+    const next = pick(), t0 = performance.now();   // 计时含规划耗时，节奏保持准确
     if (reduce.matches) {   // 减弱动态效果：不做变形，直接换
-      layers[cur].style.opacity = 0; layers[next].style.opacity = 1; cur = next; shown(next);
+      draw(still(next), 0); cur = next; shown(next);
       return setTimeout(morph, MORPH + HOLD);
     }
-    const t0 = performance.now(), P = plan(cur, next);   // 计时含规划耗时，节奏保持准确
-    draw(P, 0);
-    layers[cur].style.opacity = 0;
-    h1.classList.add('morphing');
+    const P = plan(cur, next);
     const step = now => {
       const t = Math.min(Math.max((now - t0) / MORPH, 0), 1);
       draw(P, ease(t));
       if (t < 1) return requestAnimationFrame(step);
-      layers[next].style.opacity = 1;
-      h1.classList.remove('morphing');
       cur = next; shown(next);
       setTimeout(morph, HOLD);
     };
     requestAnimationFrame(step);
   };
-  // 空闲时逐款预先采样字形，避免首次用到某款字体时卡一下
-  const idle = window.requestIdleCallback || (f => setTimeout(f, 50));
-  const warm = i => { if (i < KEYS.length) idle(() => { font(KEYS[i]); warm(i + 1); }); };
-  document.fonts.ready.then(() => { warm(0); setTimeout(morph, HOLD); });
+
+  document.fonts.ready.then(() => {
+    try {
+      pos = layers.map(measure);
+      KEYS.forEach(font);   // 全部字形一次采样完（自写折线采样，总共几毫秒）
+      draw(still(cur), 0);
+    } catch (err) {         // 出错就退回真实文字，不影响显示
+      h1.classList.remove('svg-on');
+      throw err;
+    }
+    setTimeout(morph, HOLD);
+  });
 })();
