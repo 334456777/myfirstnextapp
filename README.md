@@ -1,5 +1,7 @@
 # 🌐 yusteven Monitoring System
 
+> ⚠️ **Retired (2026-11-27)**: www.yusteven.com is now the single-file static page `www/index.html`. The Next.js monitoring system and the 3001/3002 backends described here are no longer running; the code is kept for reference. See `CLAUDE.md` for how to restore.
+
 Real-time system log and image viewer - Next.js version
 
 ---

@@ -1,5 +1,7 @@
 # 🌐 yusteven 监控系统
 
+> ⚠️ **已下线（2026-11-27）**：www.yusteven.com 现为 `www/index.html` 单文件静态页，本文档描述的 Next.js 监控系统及 3001/3002 后端已停止运行，代码保留备查。恢复方法见 `CLAUDE.md`。
+
 实时监控系统日志和图像查看器 - Next.js 版本
 
 ---
