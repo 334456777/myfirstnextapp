@@ -1218,7 +1218,12 @@
     const cd = cooldownLeft();
     const total = (snap && snap.cooldownTotalMs) || cd;
     const sec = cd > 0 ? `${Math.ceil(cd / 1000)} 秒` : '';
-    const why = cd > 0 ? `${snap.cooldownForce ? '刚强制关机' : '刚按过电源键'}，${sec}后可再按` : '';
+    // 冷却原因（服务端 cooldownKind）：开机要等观察到上线才解锁，秒数只是上限，上线后会提前结束
+    const why = cd > 0 ? ({
+      force: `刚强制关机，${sec}后可再按`,
+      on: `等电脑上线，上线后或${sec}后可再按`,
+      off: `刚关机，${sec}后可再按`,
+    }[snap.cooldownKind] || `刚按过电源键，${sec}后可再按`) : '';
     // 还没拿到电脑状态（刚打开页面、等第一次 ping）时只显示电源图标，不显示文字；
     // 拿到状态后：在线 = 关机，无响应 = 开机，ping 出错（状态未知）= 短按电源键（开着会关、关着会开）
     setText(ui.powerLabel, snap ? pressLabel('short', st) : '');

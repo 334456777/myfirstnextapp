@@ -7,6 +7,7 @@ const { History } = require('../lib/history');
 const { FAKE_PCPOWER, fakeEnv, silentLog, rid } = require('./helpers');
 
 const who = { email: 'me@example.com', ip: '203.0.113.7', country: 'JP', city: 'Tokyo' };
+const NO_COOLDOWN = { cooldownMs: 0, offCooldownMs: 0, onCooldownMs: 0, unknownCooldownMs: 0, forceCooldownMs: 0 };
 
 async function setup(envOpts, ctlOpts = {}) {
   const env = fakeEnv(envOpts);
@@ -14,7 +15,7 @@ async function setup(envOpts, ctlOpts = {}) {
   const ctl = createController({
     bin: FAKE_PCPOWER, history, log: silentLog,
     // 观察默认放慢，免得定时器里的 status 调用干扰其他用例对调用序列的断言
-    cooldownMs: 0, forceCooldownMs: 0, watchIntervalMs: 60_000, watchMs: 2000, statusTtlMs: 0,
+    ...NO_COOLDOWN, watchIntervalMs: 60_000, watchMs: 2000, statusTtlMs: 0,
     ...ctlOpts,
   });
   // 清理前先停掉观察、等记录写完，否则异步写入会和删除临时目录竞争（ENOTEMPTY）
@@ -143,8 +144,12 @@ test('按键期间状态查询不调用 pcpower，返回 active', async (t) => {
   assert.deepEqual(env.calls(), ['status', 'pulse 300']);
 });
 
+// 传 undefined 让控制器用默认冷却时长（setup 默认全关掉）
+const DEFAULT_COOLDOWN = Object.fromEntries(Object.keys(NO_COOLDOWN).map((k) => [k, undefined]));
+const leftMs = (snap) => Date.parse(snap.cooldownUntil) - Date.now();
+
 test('冷却：按键刚结束时再按被拒绝；STOP 不受冷却限制', async (t) => {
-  const { env, ctl } = await setup({ state: 'off' }, { cooldownMs: 10_000 });
+  const { env, ctl } = await setup({ state: 'off' }, DEFAULT_COOLDOWN);
   t.after(env.cleanup);
   await ctl.press({ action: 'short', expect: 'offline', requestId: rid(), who });
   const r = await ctl.press({ action: 'short', expect: 'online', requestId: rid(), who });
@@ -155,50 +160,90 @@ test('冷却：按键刚结束时再按被拒绝；STOP 不受冷却限制', asy
   assert.equal(s.entry.outcome, 'ok');
 });
 
-test('强制关机后冷却更久（1 分钟），快照标明是强制关机造成的', async (t) => {
-  const { env, ctl } = await setup({ state: 'on' }, { cooldownMs: 5_000, forceCooldownMs: 60_000 });
+test('强制关机后冷却 30 秒，快照标明是强制关机造成的', async (t) => {
+  const { env, ctl } = await setup({ state: 'on' }, DEFAULT_COOLDOWN);
   t.after(env.cleanup);
   const f = await ctl.press({ action: 'force', expect: 'online', requestId: rid(), who });
   assert.equal(f.entry.outcome, 'ok');
   const snap = ctl.snapshot();
-  assert.equal(snap.cooldownForce, true);
-  assert.equal(snap.cooldownTotalMs, 60_000);
-  const left = Date.parse(snap.cooldownUntil) - Date.now();
-  assert.ok(left > 55_000 && left <= 60_000, `cooldown left ${left}`);
+  assert.equal(snap.cooldownKind, 'force');
+  assert.equal(snap.cooldownTotalMs, 30_000);
+  assert.ok(leftMs(snap) > 25_000 && leftMs(snap) <= 30_000, `cooldown left ${leftMs(snap)}`);
   const r = await ctl.press({ action: 'short', expect: 'offline', requestId: rid(), who });
   assert.equal(r.entry.outcome, 'rejected');
-  assert.match(r.entry.message, /强制关机后 60 秒内不能再按，请 \d+ 秒后再试；未执行/);
+  assert.match(r.entry.message, /强制关机后 30 秒内不能再按，请 \d+ 秒后再试；未执行/);
   assert.equal((await ctl.press({ action: 'stop', requestId: rid(), who })).entry.outcome, 'ok');
   assert.deepEqual(env.calls(), ['status', 'force', 'status', 'stop']); // 被冷却拒绝的短按没有调用 pcpower
 });
 
-test('长按 ≥4 秒同样冷却 1 分钟；短按只冷却普通时长', async (t) => {
-  const { env, ctl } = await setup({ state: 'on' }, { cooldownMs: 5_000, forceCooldownMs: 60_000 });
+test('关机（短按，按前在线）冷却 15 秒；长按 ≥4 秒按强制关机算', async (t) => {
+  const { env, ctl } = await setup({ state: 'on' }, DEFAULT_COOLDOWN);
   t.after(env.cleanup);
-  await ctl.press({ action: 'pulse', ms: 4000, expect: 'online', requestId: rid(), who });
-  assert.equal(ctl.snapshot().cooldownForce, true);
+  await ctl.press({ action: 'short', expect: 'online', requestId: rid(), who });
+  const snap = ctl.snapshot();
+  assert.equal(snap.cooldownKind, 'off');
+  assert.equal(snap.cooldownTotalMs, 15_000);
+  assert.ok(leftMs(snap) > 10_000 && leftMs(snap) <= 15_000, `cooldown left ${leftMs(snap)}`);
+  const r = await ctl.press({ action: 'short', expect: 'offline', requestId: rid(), who });
+  assert.match(r.entry.message, /关机后 15 秒内不能再按，请 \d+ 秒后再试；未执行/);
 
-  const { env: env2, ctl: ctl2 } = await setup({ state: 'on' }, { cooldownMs: 5_000, forceCooldownMs: 60_000 });
+  const { env: env2, ctl: ctl2 } = await setup({ state: 'on' }, DEFAULT_COOLDOWN);
   t.after(env2.cleanup);
-  await ctl2.press({ action: 'short', expect: 'online', requestId: rid(), who });
-  const snap = ctl2.snapshot();
-  assert.equal(snap.cooldownForce, false);
-  assert.equal(snap.cooldownTotalMs, 5_000);
-  assert.ok(Date.parse(snap.cooldownUntil) - Date.now() <= 5_000);
+  await ctl2.press({ action: 'pulse', ms: 4000, expect: 'online', requestId: rid(), who });
+  assert.equal(ctl2.snapshot().cooldownKind, 'force');
+  assert.equal(ctl2.snapshot().cooldownTotalMs, 30_000);
 });
 
-test('强制关机确定没按下去（Uno 无响应）时只按普通冷却', async (t) => {
-  const { env, ctl } = await setup({ state: 'on', mode: 'nouno' }, { cooldownMs: 5_000, forceCooldownMs: 60_000 });
+test('开机（短按，按前无响应）：冷却到观察到上线为止', async (t) => {
+  const { env, ctl, history } = await setup({ state: 'off' }, { ...DEFAULT_COOLDOWN, watchIntervalMs: 30 });
+  t.after(env.cleanup);
+  const { entry } = await ctl.press({ action: 'short', expect: 'offline', requestId: rid(), who });
+  const snap = ctl.snapshot();
+  assert.equal(snap.cooldownKind, 'on');
+  assert.equal(snap.cooldownTotalMs, 120_000);
+  const r = await ctl.press({ action: 'short', expect: 'online', requestId: rid(), who });
+  assert.match(r.entry.message, /开机后要等电脑上线（最多 120 秒）才能再按，请等上线或 \d+ 秒后再试；未执行/);
+  await waitFor(() => !ctl.snapshot().cooldownUntil);
+  assert.equal(history.get(entry.id).watch.to, 'online');
+  assert.equal(ctl.snapshot().cooldownKind, null);
+  assert.equal((await ctl.press({ action: 'short', expect: 'online', requestId: rid(), who })).entry.outcome, 'ok');
+});
+
+test('开机后一直没上线：冷却到上限为止', async (t) => {
+  const { env, ctl, history } = await setup({ state: 'off' }, { onCooldownMs: 300, watchIntervalMs: 30 });
+  t.after(env.cleanup);
+  const { entry } = await ctl.press({ action: 'short', expect: 'offline', requestId: rid(), who });
+  env.setState('off');   // 按了但没开起来
+  assert.equal(ctl.snapshot().cooldownKind, 'on');
+  await waitFor(() => !ctl.snapshot().cooldownUntil);
+  assert.equal(history.get(entry.id).watch.status, 'watching');
+});
+
+test('短按时状态未知：没法观察，固定冷却 90 秒', async (t) => {
+  const { env, ctl } = await setup({ state: 'off', mode: 'garbled' }, DEFAULT_COOLDOWN);
+  t.after(env.cleanup);
+  const p = await ctl.press({ action: 'short', expect: 'unknown', requestId: rid(), who });
+  assert.equal(p.entry.outcome, 'ok');
+  assert.equal(p.entry.before.state, 'unknown');
+  const snap = ctl.snapshot();
+  assert.equal(snap.cooldownKind, 'unknown');
+  assert.equal(snap.cooldownTotalMs, 90_000);
+  assert.equal(snap.watch, null);
+});
+
+test('确定没按下去（Uno 无响应）时只防连点 5 秒', async (t) => {
+  const { env, ctl } = await setup({ state: 'on', mode: 'nouno' }, DEFAULT_COOLDOWN);
   t.after(env.cleanup);
   const f = await ctl.press({ action: 'force', expect: 'online', requestId: rid(), who });
   assert.equal(f.entry.executed, 'no');
   const snap = ctl.snapshot();
-  assert.equal(snap.cooldownForce, false);
-  assert.ok(Date.parse(snap.cooldownUntil) - Date.now() <= 5_000);
+  assert.equal(snap.cooldownKind, 'retry');
+  assert.equal(snap.cooldownTotalMs, 5_000);
+  assert.ok(leftMs(snap) <= 5_000);
 });
 
 test('状态不符被拒绝时不进入冷却', async (t) => {
-  const { env, ctl } = await setup({ state: 'on' }, { cooldownMs: 10_000 });
+  const { env, ctl } = await setup({ state: 'on' }, DEFAULT_COOLDOWN);
   t.after(env.cleanup);
   await ctl.press({ action: 'short', expect: 'offline', requestId: rid(), who });
   const r = await ctl.press({ action: 'short', expect: 'online', requestId: rid(), who });

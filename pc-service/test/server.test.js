@@ -22,7 +22,8 @@ async function serve(env, { aud = AUD } = {}) {
   const history = await new History(env.historyFile, { log: silentLog }).load();
   const controller = createController({
     bin: FAKE_PCPOWER, history, log: silentLog,
-    cooldownMs: 0, forceCooldownMs: 0, statusTtlMs: 0, watchIntervalMs: 60_000,
+    cooldownMs: 0, offCooldownMs: 0, onCooldownMs: 0, unknownCooldownMs: 0, forceCooldownMs: 0,
+    statusTtlMs: 0, watchIntervalMs: 60_000,
   });
   const verifier = createAccessVerifier({ teamDomain: TEAM, aud, fetchKeys: async () => ({ keys: [keys.jwk] }) });
   const server = http.createServer(createHandler({ verifier, controller, history, publicOrigin: ORIGIN, log: silentLog }));

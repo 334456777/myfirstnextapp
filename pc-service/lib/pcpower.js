@@ -150,8 +150,12 @@ function createController({
   history,
   now = Date.now,
   statusTtlMs = 2500,
-  cooldownMs = 5000,
-  forceCooldownMs = 60_000,   // 强制关机（及 ≥4 秒的长按）之后的冷却
+  // 按键后的冷却，按「按了什么、按之前电脑什么状态」分开（实测：关机约 7 秒 ping 不通，开机 30–80 秒才上线）
+  cooldownMs = 5000,            // 确定没按下去（executed: no，如 Uno 没响应）：只防连点
+  offCooldownMs = 15_000,       // 关机（短按，按前在线）：ping 不通约 7 秒，再留几秒给断电
+  onCooldownMs = 120_000,       // 开机（短按，按前无响应）：观察到上线就提前解锁，最多这么久
+  unknownCooldownMs = 90_000,   // 短按但按前状态未知：不知道是开还是关，没法观察，按开机的固定时长
+  forceCooldownMs = 30_000,     // 强制关机（及 ≥4 秒的长按）
   watchMs = 5 * 60e3,
   watchIntervalMs = 3000,
   watchConfirmations = 2,
@@ -170,7 +174,7 @@ function createController({
   let pc = { state: 'unknown', checkedAt: null, detail: '尚未检查' };
   let active = null;          // 正在执行的操作
   let cooldownUntil = 0;
-  let cooldownForce = false;  // 当前冷却是不是强制关机造成的
+  let cooldown = null;        // 当前冷却：{ kind: force/on/off/unknown/retry, totalMs, entryId }
   let watch = null;           // 按键后的状态观察
   let statusInflight = null;
   let stopped = false;
@@ -190,8 +194,8 @@ function createController({
         startedAt: iso(active.startedAt), entryId: active.entryId,
       },
       cooldownUntil: cooldownUntil > t ? iso(cooldownUntil) : null,
-      cooldownForce: cooldownUntil > t && cooldownForce,
-      cooldownTotalMs: cooldownUntil > t ? (cooldownForce ? forceCooldownMs : cooldownMs) : null,   // 页面画冷却进度条用
+      cooldownKind: cooldownUntil > t ? cooldown.kind : null,           // 页面悬停提示里的原因
+      cooldownTotalMs: cooldownUntil > t ? cooldown.totalMs : null,     // 页面画冷却进度条用
       watch: watch && { entryId: watch.entryId, from: watch.from, startedAt: iso(watch.startedAt), maxMs: watchMs },
     };
   }
@@ -213,6 +217,10 @@ function createController({
     const w = watch;
     watch = null;
     history.update(w.entryId, { watch: { ...w.record, ...patch, endedAt: iso(now()) } });
+    // 开机后的冷却等的就是这次观察：确认上线就立刻解锁
+    if (patch.status === 'changed' && patch.to === 'online' && cooldown?.kind === 'on' && cooldown.entryId === w.entryId) {
+      cooldownUntil = Math.min(cooldownUntil, now());
+    }
   }
 
   function startWatch(entryId, from) {
@@ -291,8 +299,14 @@ function createController({
     if (blocked) return notPressed(blocked);
     if (PRESS_ACTIONS.has(action) && t < cooldownUntil) {
       const s = Math.ceil((cooldownUntil - t) / 1000);
-      const why = cooldownForce ? `强制关机后 ${Math.round(forceCooldownMs / 1000)} 秒内不能再按` : '上一次按键刚结束';
-      return notPressed(`${why}，请 ${s} 秒后再试；未执行`, { retryAfterMs: cooldownUntil - t });
+      const total = `${Math.round(cooldown.totalMs / 1000)} 秒`;
+      const why = {
+        force: `强制关机后 ${total}内不能再按，请 ${s} 秒后再试`,
+        on: `开机后要等电脑上线（最多 ${total}）才能再按，请等上线或 ${s} 秒后再试`,
+        off: `关机后 ${total}内不能再按，请 ${s} 秒后再试`,
+        unknown: `按键时电脑状态未知，${total}内不能再按，请 ${s} 秒后再试`,
+      }[cooldown.kind] || `上一次按键刚结束，请 ${s} 秒后再试`;
+      return notPressed(`${why}；未执行`, { retryAfterMs: cooldownUntil - t });
     }
 
     const entry = history.append({ ...entryBase, outcome: 'running', executed: 'unknown', message: '执行中' });
@@ -301,9 +315,11 @@ function createController({
 
     let ran = false;
     let executed = 'unknown';
+    let beforeState = 'unknown';
     try {
       const result = await exclusive(async () => {
         const before = await runStatus();
+        beforeState = before.state;
         const patch = { before: { state: before.state, checkedAt: iso(before.checkedAt), detail: before.detail } };
         patch.label = labelFor(action, ms, before.state === 'unknown' ? expect : before.state);
         active.label = patch.label;
@@ -346,9 +362,15 @@ function createController({
     } finally {
       active = null;
       if (ran && PRESS_ACTIONS.has(action)) {
-        // 强制关机（或 ≥4 秒的长按）只要可能按下去了，就冷却更久；确定没按下去（executed: no）按普通冷却
-        cooldownForce = pulseMs >= LONG_PRESS_MS && executed !== 'no';
-        cooldownUntil = now() + (cooldownForce ? forceCooldownMs : cooldownMs);
+        // 只要可能按下去了（executed 不是 no），按「强制关机 / 开机 / 关机 / 状态未知」分别冷却；
+        // 确定没按下去只防连点。开机的冷却在观察到上线时提前结束（见 endWatch）
+        const kind = executed === 'no' ? 'retry'
+          : pulseMs >= LONG_PRESS_MS ? 'force'
+            : beforeState === 'offline' ? 'on'
+              : beforeState === 'online' ? 'off' : 'unknown';
+        const totalMs = { retry: cooldownMs, force: forceCooldownMs, on: onCooldownMs, off: offCooldownMs, unknown: unknownCooldownMs }[kind];
+        cooldown = { kind, totalMs, entryId: entry.id };
+        cooldownUntil = now() + totalMs;
       }
     }
     return { entry: history.get(entry.id) };
