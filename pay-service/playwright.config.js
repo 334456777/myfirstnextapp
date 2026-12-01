@@ -24,8 +24,9 @@ module.exports = defineConfig({
   ],
 
   // Boot a throwaway pay-service against a temp data file (never the real one).
+  // dev.js = the same app with the Cloudflare Access check replaced by a fixed identity.
   webServer: {
-    command: 'node server.js',
+    command: 'node dev.js',
     url: `${BASE_URL}/api/monthly-statement`,
     reuseExistingServer: !process.env.CI,
     timeout: 30_000,

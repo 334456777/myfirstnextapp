@@ -18,7 +18,7 @@ before(async () => {
   dataPath = path.join(dir, 'statement.json');
   process.env.MONTHLY_STATEMENT_DATA_PATH = dataPath;
 
-  server = createApp().listen(0);
+  server = createApp({ verifier: { verify: async () => ({ email: 'me@example.com', type: 'app' }) } }).listen(0);
   await new Promise((resolve) => server.once('listening', resolve));
   base = `http://127.0.0.1:${server.address().port}`;
 });
@@ -99,4 +99,75 @@ test('an unknown non-API path returns the app HTML (SPA entry)', async () => {
   const res = await fetch(`${base}/whatever`);
   assert.equal(res.status, 200);
   assert.match(res.headers.get('content-type'), /text\/html/);
+});
+
+// ── Cloudflare Access at the origin ───────────────────────────────────────────
+
+const crypto = require('node:crypto');
+const { createAccessVerifier } = require('./lib/access');
+
+test('Access: requests without a valid app token never reach the routes', async () => {
+  const { privateKey, publicKey } = crypto.generateKeyPairSync('rsa', { modulusLength: 2048 });
+  const jwk = { ...publicKey.export({ format: 'jwk' }), kid: 'k1' };
+  const team = 'team.cloudflareaccess.com';
+  const aud = 'b'.repeat(64);
+  const sign = (claims) => {
+    const h = Buffer.from(JSON.stringify({ alg: 'RS256', kid: 'k1', typ: 'JWT' })).toString('base64url');
+    const p = Buffer.from(JSON.stringify(claims)).toString('base64url');
+    return `${h}.${p}.${crypto.sign('RSA-SHA256', Buffer.from(`${h}.${p}`), privateKey).toString('base64url')}`;
+  };
+  const t = Math.floor(Date.now() / 1000);
+  const claims = { aud: [aud], email: 'me@example.com', exp: t + 600, iat: t, iss: `https://${team}`, type: 'app' };
+  const verifier = createAccessVerifier({ teamDomain: team, aud, fetchKeys: async () => ({ keys: [jwk] }) });
+
+  const srv = createApp({ verifier }).listen(0);
+  await new Promise((resolve) => srv.once('listening', resolve));
+  const url = `http://127.0.0.1:${srv.address().port}`;
+  const hdr = (token) => (token ? { 'Cf-Access-Jwt-Assertion': token } : {});
+  try {
+    // no token
+    let res = await fetch(`${url}/api/monthly-statement`);
+    assert.equal(res.status, 401);
+    assert.deepEqual(await res.json(), { error: 'auth', code: 'missing', message: '缺少 Cloudflare Access 令牌' });
+    assert.equal(res.headers.get('cache-control'), 'private, no-store, max-age=0');
+    res = await fetch(`${url}/`);
+    assert.equal(res.status, 401);
+    assert.match(await res.text(), /无法验证身份/);
+
+    // the publicly obtainable login-redirect "meta" token, a wrong aud, an expired token
+    for (const bad of [{ type: 'meta' }, { aud: ['c'.repeat(64)] }, { exp: t - 3600 }]) {
+      res = await fetch(`${url}/api/monthly-statement`, { headers: hdr(sign({ ...claims, ...bad })) });
+      assert.equal(res.status, 401, JSON.stringify(bad));
+    }
+
+    // an unauthenticated PUT is rejected before the body is even parsed: nothing is written
+    res = await fetch(`${url}/api/monthly-statement`, {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json', ...hdr(sign({ ...claims, type: 'meta' })) },
+      body: JSON.stringify({ meta: {}, transactions: [] }),
+    });
+    assert.equal(res.status, 401);
+    await assert.rejects(() => fs.readFile(dataPath), 'data file must not be created');
+
+    // a valid app token goes through
+    res = await fetch(`${url}/api/monthly-statement`, { headers: hdr(sign(claims)) });
+    assert.equal(res.status, 200);
+    res = await fetch(`${url}/`, { headers: hdr(sign(claims)) });
+    assert.equal(res.status, 200);
+    assert.match(res.headers.get('content-type'), /text\/html/);
+  } finally {
+    await new Promise((resolve) => { srv.close(resolve); srv.closeAllConnections?.(); });
+  }
+});
+
+test('Access: without ACCESS_TEAM_DOMAIN / ACCESS_AUD the app fails closed (503)', async () => {
+  const srv = createApp({ verifier: createAccessVerifier({ teamDomain: '', aud: '' }) }).listen(0);
+  await new Promise((resolve) => srv.once('listening', resolve));
+  try {
+    const res = await fetch(`http://127.0.0.1:${srv.address().port}/api/monthly-statement`);
+    assert.equal(res.status, 503);
+    assert.equal((await res.json()).code, 'config');
+  } finally {
+    await new Promise((resolve) => { srv.close(resolve); srv.closeAllConnections?.(); });
+  }
 });
