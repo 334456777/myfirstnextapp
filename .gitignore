@@ -18,8 +18,6 @@ nextjs-app/build/
 nextjs-app/tsconfig.tsbuildinfo
 
 # --- Backend (后端) ---
-# 忽略后端缓存文件 (JSON缓存)
-backend/cache/*.json
 # 忽略整个 cache 文件夹内容但保留文件夹本身：
 backend/cache/*
 !backend/cache/.gitkeep
@@ -31,7 +29,6 @@ nextjs-app/logs/
 nextjs-app/data/
 pay-service/data/
 monthly-statement.html
-nginx.conf
 # 忽略所有 .log 文件 (如 s3-service.log, weather-service.log)
 *.log
 npm-debug.log*
