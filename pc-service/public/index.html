@@ -1,0 +1,1452 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex, nofollow">
+<meta name="color-scheme" content="light dark">
+<meta name="theme-color" content="#f6f4ef" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#1b1a18" media="(prefers-color-scheme: dark)">
+<meta name="apple-mobile-web-app-title" content="PowerPC">
+<title>PowerPC</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%23c4643f'/%3E%3Cpath d='M16 7.5v8M10.7 10.2a7.5 7.5 0 1 0 10.6 0' fill='none' stroke='%23fff' stroke-width='2.4' stroke-linecap='round'/%3E%3C/svg%3E">
+<style nonce="__CSP_NONCE__">
+  :root {
+    --bg: #f6f4ef;
+    --surface: #fffdf9;
+    --surface-2: #f0ece4;
+    --border: #e4dfd5;
+    --stroke: #b9b3aa;   /* 凸起的框和小按钮的描边：和电源按钮的有色描边差不多深 */
+    --text: #2a2723;
+    --muted: #7a736a;
+    --accent: #c4643f;
+    --accent-ink: #fff;
+    --accent-soft: rgba(196, 100, 63, .12);
+    --flash: rgba(196, 100, 63, .24);
+    --ok: #2f7a4f;
+    --ok-soft: rgba(47, 122, 79, .12);
+    --danger: #b4382c;
+    --danger-soft: rgba(180, 56, 44, .09);
+    --warn: #8a5d0c;
+    --warn-soft: rgba(196, 140, 30, .14);
+    /* 凸起的边缘：卡片、每条操作记录、提示条、各种按钮共用。光从左上方来：左边和上边一道 1px 亮边，
+       右边和下边一道 1px 的清晰影子，都在边框外面。影子不模糊：模糊的一圈阴影看起来像边框外加了阴影，不像凸起；
+       框里面不加阴影：向内的阴影看起来像凹陷 */
+    --edge: -1px -1px 0 rgba(255, 255, 255, .95), 1px 1px 0 rgba(42, 39, 35, .14);
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #1b1a18;
+      --surface: #242220;
+      --surface-2: #2d2b28;
+      --border: #36332f;
+      --stroke: #66615b;
+      --text: #ebe6de;
+      --muted: #9b948a;
+      --accent: #de805b;
+      --accent-ink: #1b1a18;
+      --accent-soft: rgba(222, 128, 91, .15);
+      --flash: rgba(222, 128, 91, .26);
+      --ok: #74c08f;
+      --ok-soft: rgba(116, 192, 143, .14);
+      --danger: #ef7b6c;
+      --danger-soft: rgba(239, 123, 108, .11);
+      --warn: #e0b257;
+      --warn-soft: rgba(224, 178, 87, .13);
+      --edge: -1px -1px 0 rgba(255, 255, 255, .07), 1px 1px 0 rgba(0, 0, 0, .55);
+    }
+  }
+  * { box-sizing: border-box; }
+  [hidden] { display: none !important; }
+  html { -webkit-text-size-adjust: 100%; }
+  /* 不显示滚动条：展开详情等让页面变长时，出现的滚动条会把整页往左挤。滚轮 / 触摸照常滚动 */
+  html { scrollbar-width: none; }
+  html::-webkit-scrollbar { display: none; }
+  body {
+    margin: 0;
+    min-height: 100vh;
+    min-height: 100dvh;
+    background: var(--bg);
+    color: var(--text);
+    font: 15px/1.5 -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", system-ui, sans-serif;
+    -webkit-font-smoothing: antialiased;
+    -webkit-tap-highlight-color: transparent;
+  }
+  main {
+    max-width: 560px;
+    margin: 0 auto;
+    padding: max(32px, env(safe-area-inset-top)) max(16px, env(safe-area-inset-right)) max(40px, env(safe-area-inset-bottom)) max(16px, env(safe-area-inset-left));
+    display: grid;
+    gap: 14px;
+  }
+  svg.i {
+    flex: none;
+    width: 18px; height: 18px;
+    fill: none; stroke: currentColor; stroke-width: 1.5;
+    stroke-linecap: round; stroke-linejoin: round;
+  }
+
+  .top { display: flex; align-items: center; justify-content: space-between; gap: 16px; margin-bottom: 6px; }
+  h1 { margin: 0; font: 600 30px/1.2 "Source Serif 4", Georgia, "Songti SC", serif; letter-spacing: -0.01em; }
+  .top .logout-top { flex: none; color: var(--text); text-decoration: none; }
+
+  /* 手机：单列。电脑（≥900px）：左边状态和按键（滚动时固定），右边操作记录；退出登录在右上角 */
+  .layout { display: grid; gap: 14px; }
+  .col { display: grid; gap: 14px; align-content: start; min-width: 0; }
+  @media (min-width: 900px) {
+    main { max-width: 1120px; padding-top: max(40px, env(safe-area-inset-top)); gap: 20px; }
+    .layout { grid-template-columns: minmax(360px, 440px) minmax(0, 1fr); gap: 28px; align-items: start; }
+    .controls { position: sticky; top: 24px; }
+  }
+
+  /* 卡片和页面同色：里面的记录、Uno、清空是白色（--surface），白色亮边压在比它暗的底色上才看得出 */
+  .card {
+    background: var(--bg);
+    border: 1px solid var(--stroke);
+    border-radius: 14px;
+    padding: 16px;
+    box-shadow: var(--edge);
+  }
+
+  /* 提示条：登录过期 / 连接中断 / 请求结果未知 */
+  .banner {
+    display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px;
+    padding: 12px 14px;
+    border: 1px solid var(--stroke);
+    border-radius: 12px;
+    background: var(--warn-soft);
+    box-shadow: var(--edge);
+    font-size: 14px;
+  }
+  .banner[data-kind="bad"] { background: var(--danger-soft); }
+  .banner .grow { flex: 1 1 220px; }
+  .banner .acts { display: flex; gap: 8px; flex-wrap: wrap; }
+
+  /* 状态 */
+  .status-row { display: flex; align-items: center; gap: 14px; }
+  .lamp { flex: none; width: 14px; height: 14px; border-radius: 50%; border: 2px solid var(--muted); }
+  .lamp[data-state="online"] { background: var(--ok); border-color: var(--ok); box-shadow: 0 0 0 5px var(--ok-soft); }
+  .lamp[data-state="unknown"] { border-style: dashed; }
+  .lamp[data-state="busy"] { background: var(--accent); border-color: var(--accent); animation: pulse 1.2s ease-in-out infinite; }
+  @keyframes pulse { 50% { box-shadow: 0 0 0 7px var(--accent-soft); } }
+  .state-text { flex: 1; min-width: 0; font-size: 19px; font-weight: 600; line-height: 1.3; }
+  /* 进度（执行中 / 等待上线）：高度渐变展开、收起，下面的按钮和滑块不会突然跳位 */
+  .prog-wrap { display: grid; grid-template-rows: 0fr; transition: grid-template-rows .3s ease; }
+  .prog-wrap[data-open] { grid-template-rows: 1fr; }
+  .prog-clip { min-height: 0; overflow: hidden; opacity: 0; transition: opacity .2s ease; }
+  .prog-wrap[data-open] .prog-clip { opacity: 1; }
+  .progress { padding-top: 14px; font-size: 14px; }
+  .bar { height: 4px; margin-top: 8px; border-radius: 2px; background: var(--surface-2); overflow: hidden; }
+  .bar i { display: block; height: 100%; background: var(--accent); transform-origin: left; transform: scaleX(0); transition: transform .45s linear; }
+
+  /* 按钮 */
+  button { font: inherit; color: inherit; }
+  .btn {
+    display: inline-flex; align-items: center; justify-content: center; gap: 8px;
+    min-height: 44px;
+    padding: 9px 16px;
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    background: var(--surface);
+    cursor: pointer;
+    touch-action: manipulation;
+    /* 按钮里的文字不可选中：连续点击时不会被选成蓝色 */
+    user-select: none; -webkit-user-select: none; -webkit-touch-callout: none;
+    transition: border-color .15s, background-color .15s, box-shadow .15s, opacity .15s;
+  }
+  .btn:hover:not(:disabled) { border-color: var(--accent); }
+  .btn:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  .btn:disabled { opacity: .45; cursor: not-allowed; }
+  /* 小按钮（退出登录、Uno、清空、提示条里的按钮）：和卡片一样凸起 + 描边，按下 / 灰掉时凸起收平 */
+  .btn.sm { min-height: 36px; padding: 6px 12px; font-size: 14px; border-color: var(--stroke); box-shadow: var(--edge); }
+  .btn.sm:active:not(:disabled), .btn.sm:disabled { box-shadow: none; }
+
+  /* 开机/关机（强调色）和强制关机（红）：平时白底 + 有色文字，鼠标移上去或键盘选中时渐变成实心。
+     --tone / --tone-ink 是实心时的底色和文字色。悬停只在有鼠标的设备上生效，手机点按后不会卡在实心 */
+  .power {
+    --tone: var(--accent); --tone-ink: var(--accent-ink);
+    background-color: var(--surface);
+    border-color: var(--accent);
+    border-color: color-mix(in srgb, var(--accent) 45%, var(--border));
+    color: var(--accent);
+  }
+  .force {
+    --tone: var(--danger); --tone-ink: var(--surface);
+    color: var(--danger);
+    border-color: var(--border);
+    border-color: color-mix(in srgb, var(--danger) 35%, var(--border));
+  }
+  @media (hover: hover) {
+    .act:not([data-armed]) > .btn:hover:not(:disabled) { background-color: var(--tone); border-color: var(--tone); color: var(--tone-ink); }
+  }
+  .act:not([data-armed]) > .btn:focus-visible { background-color: var(--tone); border-color: var(--tone); color: var(--tone-ink); }
+  .power .lbl, .force .lbl { display: flex; align-items: center; gap: 10px; font-size: 21px; font-weight: 600; letter-spacing: .02em; }
+  .power .lbl svg.i, .force .lbl svg.i { width: 24px; height: 24px; stroke-width: 1.75; }
+  .force b { font-weight: inherit; }
+
+  /* 冷却：秒数小胶囊 + 按钮底部逐渐缩短的进度条（原因在按钮的悬停提示里） */
+  .cd-pill {
+    padding: 1px 8px; border-radius: 999px;
+    background: color-mix(in srgb, currentColor 16%, transparent);
+    font-size: 13px; font-weight: 600; letter-spacing: 0; font-variant-numeric: tabular-nums;
+  }
+  .cd-bar {
+    position: absolute; left: 0; right: 0; bottom: 0; height: 3px;
+    background: currentColor; opacity: .55;
+    transform-origin: left; transform: scaleX(0);
+    transition: transform .5s linear;
+    pointer-events: none;
+  }
+
+  /* 点按钮 → 按钮本身缩成扁的白色滑块，停在滑槽起点，露出身后的滑槽。
+     开机/关机：滑块在左端，往右滑；强制关机：滑块在右端，往左滑。滑到头松手才执行；轻点滑块 = 取消（变回按钮）。
+     行高固定 56，展开 / 收起时下面的内容不会跳 */
+  .act { position: relative; height: 56px; }
+  /* 滑槽：颜色随滑块位置从绿变红（JS 设置） */
+  .act > .track {
+    position: absolute; inset: 0;
+    border-radius: 12px;
+    background: #3f8f5a;
+    /* 凹下去的槽：上沿和两侧较深的内阴影 + 一层贴边的暗线 + 底边一道淡反光 */
+    box-shadow:
+      inset 0 3px 8px rgba(0, 0, 0, .45),
+      inset 0 1px 2px rgba(0, 0, 0, .4),
+      inset 0 -1px 0 rgba(255, 255, 255, .14);
+    overflow: hidden;
+    /* 滑槽不淡入淡出：就像它一直在按钮下面，按钮缩成滑块时把它露出来。
+       展开时立刻在位；收起时等按钮长回去盖住它（0.3 秒）之后才隐藏 */
+    visibility: hidden;
+    transition: visibility 0s linear .3s;
+    /* 不设 touch-action: none：滑槽本身不能拖（只有滑块能拖），手机上从滑槽开始划照常滚动页面 */
+    user-select: none; -webkit-user-select: none;
+  }
+  .act[data-armed] > .track { visibility: visible; transition: none; }
+  /* 这两个按钮下面压着滑槽：灰掉（禁用）时不能用半透明，否则滑槽会透出来；用不透明的浅色文字和边框 */
+  .act > .btn:disabled { opacity: 1; color: color-mix(in srgb, var(--tone) 45%, var(--surface)); border-color: color-mix(in srgb, var(--tone) 22%, var(--border)); }
+  .act > .btn {
+    position: absolute; top: 0; left: 0; z-index: 1;
+    width: 100%; height: 100%; min-width: 0;
+    overflow: hidden; white-space: nowrap;
+    transition: width .3s ease, height .3s ease, top .3s ease, left .3s ease, right .3s ease, transform .3s ease,
+      border-radius .3s ease, box-shadow .3s ease, border-color .25s ease, background-color .25s ease, color .25s ease, opacity .15s;
+    /* 纯色，边缘凸起 */
+    box-shadow: var(--edge);
+  }
+  /* 按下 / 灰掉：边缘的凸起收平（还是按钮时；变成滑块后按住拖动保持凸起） */
+  .act:not([data-armed]) > .btn:active:not(:disabled), .act > .btn:disabled { box-shadow: none; }
+  .act-force > .btn { left: auto; right: 0; }
+  /* 按钮内容（⏻ 开机）和滑块内容（箭头）切换时淡入（display 切换会让动画重新播放） */
+  .act > .btn .when-idle, .act > .btn .when-armed { animation: content-in .22s ease; }
+  @keyframes content-in { from { opacity: 0; } to { opacity: 1; } }
+  .btn .when-armed { display: none; }
+  /* 展开后：按钮 = 滑块 */
+  .act[data-armed] > .btn {
+    top: 5px; left: 5px; width: 80px; height: 46px;
+    padding: 0;
+    border-radius: 9px; border-color: transparent;
+    background-color: #fff;
+    /* 纯白，四周一圈柔和的投影（白色滑块不分深浅色模式），像架在滑槽上 */
+    box-shadow: 0 0 2px rgba(0, 0, 0, .3), 0 0 8px rgba(0, 0, 0, .16);
+    cursor: grab;
+    touch-action: none;
+  }
+  .act-force[data-armed] > .btn { left: auto; right: 5px; }
+  /* 拖动 / 回弹时滑块位置由 JS 逐帧设置，只去掉 transform 的过渡；尺寸等过渡照常，
+     所以按钮还在缩成滑块的途中就按住拖，也是接着缩，不会一下跳到终点 */
+  .act[data-armed] > .btn.dragging {
+    cursor: grabbing;
+    transition: width .3s ease, height .3s ease, top .3s ease, left .3s ease, right .3s ease,
+      border-radius .3s ease, box-shadow .3s ease, border-color .25s ease, background-color .25s ease, color .25s ease, opacity .15s;
+  }
+  .act[data-armed] > .btn .when-idle { display: none; }
+  .act[data-armed] > .btn svg.when-armed { display: block; width: 28px; height: 28px; stroke-width: 2.25; }
+  .track .s-text {
+    position: absolute; top: 0; bottom: 0; left: 90px; right: 0;
+    display: flex; align-items: center; justify-content: center;
+    padding: 0 8px;
+    color: #fff; font-size: 17px; font-weight: 600; white-space: nowrap;   /* 比正文大 2px */
+    pointer-events: none;
+  }
+  .act-force .track .s-text { left: 0; right: 90px; }
+  /* 「滑动来…」：一条亮白光带用 background-clip: text 从半透明白字上扫过，方向跟滑动方向一致
+     （开机/关机左→右，强制关机右→左）；只在展开时播放 */
+  .shine {
+    color: rgba(255, 255, 255, .5);
+    background-image: linear-gradient(90deg, rgba(255, 255, 255, .5) 0%, rgba(255, 255, 255, .5) 38%, #fff 50%, rgba(255, 255, 255, .5) 62%, rgba(255, 255, 255, .5) 100%);
+    background-size: 300% 100%;
+    background-position: 100% 0;
+    -webkit-background-clip: text;
+    background-clip: text;
+    -webkit-text-fill-color: transparent;
+  }
+  .act[data-armed] .shine { animation: shine-ltr 2.4s linear infinite; }
+  .act-force[data-armed] .shine { animation-name: shine-rtl; }
+  @keyframes shine-ltr { from { background-position: 100% 0; } to { background-position: 0% 0; } }
+  @keyframes shine-rtl { from { background-position: 0% 0; } to { background-position: 100% 0; } }
+
+  /* Uno 测试按钮：平时没有指示；点了之后图标闪（测试中），通过整个按钮渐变成绿、失败变红，停一会儿再渐变回原样 */
+  .btn.uno {
+    flex: none; gap: 6px; padding-left: 10px; padding-right: 12px; color: var(--muted);
+    transition: background-color .3s ease, border-color .3s ease, color .3s ease, box-shadow .15s, opacity .15s;
+  }
+  .btn.uno svg.i { width: 16px; height: 16px; }
+  .btn.uno[data-result="busy"] svg.i { animation: blink 1s ease-in-out infinite; }
+  .btn.uno[data-result="ok"] { background: var(--ok); border-color: var(--ok); color: var(--surface); }
+  .btn.uno[data-result="bad"] { background: var(--danger); border-color: var(--danger); color: var(--surface); }
+  @keyframes blink { 50% { opacity: .25; } }
+  .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+
+  /* 操作记录 */
+  .h-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 12px; }
+  .history h2 { margin: 0; font-size: 15px; }
+  .btn.clear { gap: 6px; min-height: 32px; padding: 4px 12px 4px 10px; color: var(--muted); }
+  .btn.clear svg.i { width: 16px; height: 16px; }
+  .btn.clear[data-armed] { background: var(--danger); border-color: var(--danger); color: var(--surface); }
+  .h-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+  /* 每条记录是一个凸起的框（和卡片、电源按钮同样的 --edge）。标题行（<summary>）就是开关：
+     收起时框里只有这一行，点框的任何地方都展开；展开后点标题行收起，详情里的文字照常能选中 */
+  .h-item {
+    position: relative; isolation: isolate;
+    border: 1px solid var(--stroke); border-radius: 12px;
+    background: var(--surface);
+    box-shadow: var(--edge);
+    transition: border-color .15s, box-shadow .15s;
+  }
+  @media (hover: hover) {
+    .h-item:has(> details > summary:hover) { border-color: color-mix(in srgb, var(--accent) 45%, var(--border)); }
+  }
+  .h-item:has(> details > summary:active) { box-shadow: none; }   /* 按下：边缘的凸起收平 */
+  .h-item:has(> details > summary:focus-visible) { outline: 2px solid var(--accent); outline-offset: 2px; }
+  /* 新增的记录：高亮渐变闪烁三下，再慢慢淡出。重建列表时用负的 animation-delay 接着播 */
+  .h-item.h-new::before {
+    content: "";
+    position: absolute; inset: 0; z-index: -1;
+    border-radius: 11px;
+    background: var(--flash);
+    opacity: 0;
+    pointer-events: none;
+    animation: h-flash 3.6s ease-in-out var(--flash-delay, 0ms) both;
+  }
+  @keyframes h-flash {
+    0% { opacity: 0; }
+    11% { opacity: 1; }
+    22% { opacity: .2; }
+    33% { opacity: 1; }
+    44% { opacity: .2; }
+    55% { opacity: 1; }
+    100% { opacity: 0; }
+  }
+  @keyframes h-fade {
+    0%, 40% { opacity: 1; }
+    100% { opacity: 0; }
+  }
+  .h-top {
+    display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 8px;
+    padding: 10px 12px;
+    list-style: none; cursor: pointer;
+    user-select: none; -webkit-user-select: none; -webkit-touch-callout: none;
+  }
+  .h-top::-webkit-details-marker { display: none; }
+  .h-top:focus-visible { outline: none; }
+  .h-label { font-weight: 600; }
+  .h-item[data-executed="no"] .h-label { color: var(--muted); font-weight: 500; }
+  .h-time { margin-left: auto; color: var(--muted); font-size: 12px; font-variant-numeric: tabular-nums; }
+  .badge { padding: 1px 8px; border-radius: 999px; background: var(--surface-2); color: var(--muted); font-size: 11px; white-space: nowrap; }
+  .badge[data-kind="ok"] { background: var(--ok-soft); color: var(--ok); }
+  .badge[data-kind="warn"] { background: var(--warn-soft); color: var(--warn); }
+  .badge[data-kind="bad"] { background: var(--danger-soft); color: var(--danger); }
+  .badge[data-kind="run"] { background: var(--accent-soft); color: var(--accent); }
+  /* 拉下动画改的是 .det-body 的高度；内边距放在里层 .det-inner，高度从 0 开始时不会先冒出一截内边距 */
+  .det-inner { padding: 0 12px 12px; }
+  /* 详情：没成功时的原因框；其余每行「图标 + 值」，字段名在悬停提示里 */
+  .h-msg { margin: 0 0 8px; padding: 6px 10px; border-radius: 8px; background: var(--surface-2); font-size: 12px; overflow-wrap: anywhere; }
+  .h-msg[data-kind="bad"] { background: var(--danger-soft); color: var(--danger); }
+  .h-msg[data-kind="warn"] { background: var(--warn-soft); color: var(--warn); }
+  .facts { display: grid; gap: 5px 16px; font-size: 12px; }
+  @media (min-width: 900px) { .facts { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+  .fact { display: flex; align-items: center; gap: 8px; min-width: 0; }
+  .fact svg.i { width: 14px; height: 14px; color: var(--muted); }
+  .fact .v { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .fact a { color: var(--accent); }
+  .fact.mono .v { color: var(--muted); font: 11px/1.4 ui-monospace, "SF Mono", Menlo, Consolas, monospace; }
+  .st { display: inline-flex; align-items: center; gap: 6px; }
+  .st-dot { width: 8px; height: 8px; border-radius: 50%; border: 1.5px solid var(--muted); }
+  .st-dot[data-state="online"] { background: var(--ok); border-color: var(--ok); }
+  .st-dot[data-state="unknown"] { border-style: dashed; }
+  .det-inner pre.out { margin-top: 8px; }
+  /* 自己点的操作没成功、又不留记录：按钮闪一下红色 */
+  .btn[data-flash="bad"] { background-color: var(--danger); border-color: var(--danger); color: var(--surface); }
+  pre.out {
+    margin: 0; padding: 6px 8px;
+    border-radius: 8px; background: var(--surface-2);
+    white-space: pre-wrap; overflow-wrap: anywhere;
+    font: 12px/1.45 ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+  }
+
+  .toast {
+    position: fixed; left: 50%; bottom: max(20px, env(safe-area-inset-bottom)); z-index: 10;
+    width: max-content; max-width: calc(100vw - 32px);
+    padding: 10px 16px;
+    border-radius: 12px;
+    background: var(--text); color: var(--bg);
+    font-size: 14px;
+    box-shadow: 0 8px 24px rgba(0, 0, 0, .2);
+    transform: translateX(-50%);
+  }
+  .toast[data-kind="bad"] { background: var(--danger); color: #fff; }
+
+  @media (prefers-reduced-motion: reduce) {
+    .h-item.h-new::before { animation-name: h-fade; }   /* 不闪，只淡出 */
+    .lamp[data-state="busy"], .btn.uno[data-result="busy"] svg.i { animation: none; }
+    .act[data-armed] .shine { animation: none; -webkit-text-fill-color: #fff; }   /* 减弱动态效果：不扫光，纯白字 */
+    .bar i, .btn, .act > .btn, .act[data-armed] > .btn.dragging, .act > .track, .prog-wrap, .prog-clip, .cd-bar { transition: none; }
+    .act > .btn .when-idle, .act > .btn .when-armed { animation: none; }
+  }
+</style>
+</head>
+<body>
+<main>
+  <!-- PowerPC：经继电器按下主机电源键（pcpower → USB 串口 → Arduino Uno → 继电器）。
+       页面上只放状态、按钮和数据；说明性文字都以注释的形式留在代码里，含义用布局、图标、颜色、进度条表达。 -->
+  <header class="top">
+    <h1>PowerPC</h1>
+    <!-- 退出登录：手机和电脑都在右上角；已登录的账号、IP、位置在它的悬停提示里 -->
+    <a id="logout-top" class="btn sm logout-top" href="/cdn-cgi/access/logout">退出登录</a>
+  </header>
+
+  <div id="banner" class="banner" role="alert" hidden>
+    <span id="banner-text" class="grow"></span>
+    <span id="banner-acts" class="acts"></span>
+  </div>
+
+  <div class="layout">
+    <div class="col controls">
+      <!-- 状态由 pcpower status（ping 电脑）判断：「无响应」可能是已关机，也可能是网络或防火墙不通 -->
+      <section class="card">
+        <div class="status-row">
+          <span id="lamp" class="lamp" data-state="unknown"></span>
+          <div id="state-text" class="state-text" aria-live="polite">正在连接…</div>
+          <!-- Uno 连接测试：pcpower ping，只和 Uno 握手，不动继电器；每次测试都写进操作记录。
+               平时没有指示；测试中图标闪，通过整个按钮渐变成绿、失败变红，停一会儿再渐变回原样 -->
+          <button id="btn-uno" class="btn sm uno" type="button" disabled title="测试 Uno 连接 · 只握手，不动继电器">
+            <svg class="i" viewBox="0 0 24 24" aria-hidden="true"><rect x="7" y="7" width="10" height="10" rx="1.5"/><path d="M10 3v4M14 3v4M10 17v4M14 17v4M3 10h4M3 14h4M17 10h4M17 14h4"/></svg>Uno
+          </button>
+          <span id="uno-result" class="sr-only" role="status"></span>
+        </div>
+        <!-- 进度：执行中「x / 6 秒」，或按键后服务端每 3 秒查一次、最多观察 5 分钟的「等待电脑上线 / 关机」 -->
+        <div id="progress" class="prog-wrap" aria-hidden="true">
+          <div class="prog-clip"><div class="progress">
+            <div id="progress-text"></div>
+            <div class="bar"><i id="progress-bar"></i></div>
+          </div></div>
+        </div>
+      </section>
+
+      <!-- 开机 / 关机：短按电源键 0.3 秒。电脑开着时 Windows 正常关机（未保存的工作可能丢失），关着时开机；状态不明时开着会关机、关着会开机。
+           点按钮 → 按钮缩成白色滑块停在左端，滑槽出现（「滑动来开机 / 关机」带扫光），从左往右滑到头松手才执行；
+           轻点滑块、3 秒不动或按 Esc 都会变回按钮。执行前服务端会再查一次状态，变了就不按。
+           按完冷却 5 秒：按钮底部的进度条 + 秒数（悬停提示原因） -->
+      <div id="act-power" class="act act-power" data-dir="ltr">
+        <div id="slide-power" class="track" aria-hidden="true"><span class="s-text"><span class="shine"></span></span></div>
+        <button id="btn-power" class="btn power" type="button" disabled aria-expanded="false">
+          <span class="lbl when-idle"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v8"/><path d="M7.05 6.05a7 7 0 1 0 9.9 0"/></svg><span id="power-label"></span><span id="power-cd" class="cd-pill" hidden></span></span>
+          <svg class="i when-armed" viewBox="0 0 24 24" aria-hidden="true"><path d="m9 6 6 6-6 6"/></svg>
+          <span id="power-cdbar" class="cd-bar" aria-hidden="true"></span>
+        </button>
+      </div>
+
+      <!-- 强制关机：按住电源键 6 秒，等同直接断电，未保存的数据会丢失，正在写入的文件可能损坏；只在电脑卡死、无法正常关机时用。
+           按完冷却 1 分钟。电脑「无响应」时按：如果其实已经关机，会先开机、再被强制断电。
+           点按钮 → 按钮缩成白色滑块停在右端，滑槽出现（「滑动来强制关机」），从右往左滑到头松手才执行 -->
+      <div id="act-force" class="act act-force" data-dir="rtl">
+        <div id="slide-force" class="track" aria-hidden="true"><span class="s-text"><span class="shine"></span></span></div>
+        <button id="btn-force" class="btn force" type="button" disabled aria-expanded="false">
+          <span class="lbl when-idle"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 9v4"/><path d="M12 17h.01"/><path d="M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z"/></svg><b>强制关机</b><span id="force-cd" class="cd-pill" hidden></span></span>
+          <svg class="i when-armed" viewBox="0 0 24 24" aria-hidden="true"><path d="m15 6-6 6 6 6"/></svg>
+          <span id="force-cdbar" class="cd-bar" aria-hidden="true"></span>
+        </button>
+      </div>
+
+    </div>
+
+    <div class="col">
+      <!-- 操作记录：时间按本机时区显示（悬停看 UTC 原值）；结果说明、账号、IP、位置、设备、Ray、pcpower 输出都在展开的详情里 -->
+      <section class="card history">
+        <div class="h-head">
+          <h2>操作记录</h2>
+          <!-- 清空：点一下变成红色「确认清空」，3 秒内再点才清空，否则复原（不弹窗）。
+               服务端把清掉的记录并进 data/history.json.cleared（只留最新的 100 条），误点了可以手动恢复 -->
+          <button id="btn-clear" class="btn sm clear" type="button" disabled>
+            <svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 12a2 2 0 0 0 2 2h6a2 2 0 0 0 2-2l1-12M9 7V4h6v3"/></svg><span id="clear-label">清空</span>
+          </button>
+        </div>
+        <ol id="history-list" class="h-list"></ol>
+      </section>
+    </div>
+  </div>
+
+</main>
+
+<div id="toast" class="toast" role="status" hidden></div>
+
+<script nonce="__CSP_NONCE__">
+(() => {
+  'use strict';
+
+  const POLL_MS = 5000;            // 平时轮询间隔
+  const POLL_FAST_MS = 2000;       // 按键中 / 观察中
+  const STALE_MS = 15000;          // 超过这么久没拿到状态就提示「可能过期」
+  const CONFIRM_AT = 0.95;         // 滑块滑到这个位置以上松手才算确认
+  const ARM_IDLE_MS = 3000;        // 滑块 /「确认清空」展开后这么久没有操作就还原
+  const RETRY_WINDOW_MS = 5 * 60e3; // 中断的请求可在这段时间内用同一 requestId 重试（服务端去重 10 分钟）
+
+  const STATE_TEXT = { online: '电脑在线', offline: '电脑无响应', unknown: '状态未知' };
+  const STATE_SHORT = { online: '在线', offline: '无响应', unknown: '未知' };
+  const OUTCOME = {
+    ok: ['已执行', 'ok'],
+    running: ['执行中', 'run'],
+    unconfirmed: ['未确认', 'warn'],
+    timeout: ['超时', 'warn'],
+    error: ['失败', 'bad'],
+    busy: ['未执行', ''],
+    rejected: ['未执行', ''],
+    'state-changed': ['未执行', ''],
+  };
+  // Uno 测试（action: 'ping'）的记录用自己的结果标签
+  const PING_OUTCOME = {
+    ok: ['正常', 'ok'],
+    running: ['测试中', 'run'],
+    timeout: ['超时', 'bad'],
+    error: ['失败', 'bad'],
+    busy: ['未测试', ''],
+    rejected: ['未测试', ''],
+  };
+
+  const $ = (id) => document.getElementById(id);
+  const ui = {
+    banner: $('banner'), bannerText: $('banner-text'), bannerActs: $('banner-acts'),
+    lamp: $('lamp'), stateText: $('state-text'),
+    progress: $('progress'), progressText: $('progress-text'), progressBar: $('progress-bar'),
+    power: $('btn-power'), powerLabel: $('power-label'), powerCd: $('power-cd'), powerCdBar: $('power-cdbar'),
+    force: $('btn-force'), forceCd: $('force-cd'), forceCdBar: $('force-cdbar'),
+    logoutTop: $('logout-top'),
+    uno: $('btn-uno'), unoResult: $('uno-result'),
+    list: $('history-list'), clear: $('btn-clear'), clearLabel: $('clear-label'),
+    toast: $('toast'),
+  };
+
+  let snap = null;           // 最近一次 /api/state
+  let skew = 0;              // 服务器时钟 − 本机时钟
+  let lastOkAt = 0;          // 最近一次成功拿到状态（本机时钟）
+  let pollError = null;      // 最近一次轮询失败的原因
+  let hv = -1;               // 已有的记录版本
+  let history = [];
+  let pending = null;        // 正在发送的按键请求
+  let retryCtx = null;       // 中断、结果未知的请求
+  let auth = null;           // 认证问题 { text, act }
+  let unoBusy = false;
+  let pollTimer = 0;
+  let polling = false;
+  let armed = null;          // 展开了滑块的操作 { action, expect }（expect = 展开时看到的电脑状态）
+  const watchSeen = new Map();   // 记录 id → 上次看到的观察状态（用于提示「已上线」）
+  const FLASH_MS = 3600;         // 与 CSS 的 h-flash 时长一致
+  const knownIds = new Set();    // 已经显示过的记录 id
+  const flashAt = new Map();     // 新增记录 id → 开始闪烁的时间（performance.now()）
+  let historyShown = false;      // 首次加载的记录不算「新增」
+  const openDetails = new Set(); // 展开了详情的记录 id
+
+  const now = () => Date.now() + skew;
+  const uuid = () => {
+    if (crypto.randomUUID) return crypto.randomUUID();
+    const b = crypto.getRandomValues(new Uint8Array(16));
+    return Array.from(b, (x) => x.toString(16).padStart(2, '0')).join('').replace(/^(.{8})(.{4})(.{4})(.{4})/, '$1-$2-$3-$4-');
+  };
+  const timeoutSignal = (ms) => {
+    if (AbortSignal.timeout) return AbortSignal.timeout(ms);
+    const c = new AbortController();
+    setTimeout(() => c.abort(new DOMException('timeout', 'TimeoutError')), ms);
+    return c.signal;
+  };
+  // 只在文字真的变了才写（每 500ms 重绘一次，避免读屏软件反复播报 live region）
+  const setText = (node, text) => { if (node.textContent !== text) node.textContent = text; };
+  const el = (tag, cls, text) => {
+    const e = document.createElement(tag);
+    if (cls) e.className = cls;
+    if (text != null) e.textContent = text;
+    return e;
+  };
+
+  // ── 时间与地点格式化 ─────────────────────────────────────────────────────
+
+  function fmtTime(iso) {
+    const d = new Date(iso);
+    const t = d.toLocaleTimeString('zh-CN', { hour12: false });
+    const today = new Date();
+    if (d.toDateString() === today.toDateString()) return `今天 ${t}`;
+    const y = d.getFullYear() === today.getFullYear() ? '' : `${d.getFullYear()}年`;
+    return `${y}${d.getMonth() + 1}月${d.getDate()}日 ${t}`;
+  }
+  let regionNames = null;
+  try { regionNames = new Intl.DisplayNames(['zh-CN'], { type: 'region' }); } catch {}
+  function countryName(code) {
+    if (!code) return null;
+    if (code === 'XX') return '未知地区';
+    if (code === 'T1') return 'Tor 网络';
+    try { return (regionNames && regionNames.of(code)) || code; } catch { return code; }
+  }
+  function place(w) {
+    if (!w) return null;
+    const parts = [w.city, w.region, countryName(w.country)].filter(Boolean);
+    return parts.filter((p, i) => parts.indexOf(p) === i).join(' · ') || null;
+  }
+
+  const secs = (ms) => Math.round(ms / 1000);
+  // 服务端的 label / message 带括号说明（如「开机（短按电源键）」「强制关机（按住 6 秒）」），页面只显示括号外的部分
+  function plain(s) {
+    let t = String(s || '');
+    for (let prev = ''; prev !== t;) { prev = t; t = t.replace(/（[^（）]*）/g, ''); }
+    return t.trim();
+  }
+  function device(ua) {
+    if (!ua) return null;
+    const os = /iPhone/.test(ua) ? 'iPhone' : /iPad/.test(ua) ? 'iPad' : /Android/.test(ua) ? 'Android'
+      : /Macintosh|Mac OS X/.test(ua) ? 'Mac' : /Windows/.test(ua) ? 'Windows' : /Linux/.test(ua) ? 'Linux' : '';
+    const br = /Edg(e|iOS|A)?\//.test(ua) ? 'Edge' : /CriOS|Chrome\//.test(ua) ? 'Chrome'
+      : /FxiOS|Firefox\//.test(ua) ? 'Firefox' : /Safari\//.test(ua) ? 'Safari' : '';
+    return [os, br].filter(Boolean).join(' · ') || ua.slice(0, 40);
+  }
+  const changedText = (w) => `${secs(w.afterMs)} 秒后${w.to === 'online' ? '上线' : '关机'}`;
+  // 记录里的短标签：[文字, 颜色]
+  function watchChip(w) {
+    if (!w) return null;
+    if (w.status === 'watching') return ['观察中', 'run'];
+    if (w.status === 'changed') return [changedText(w), 'ok'];
+    if (w.status === 'unchanged') return [`${Math.round(w.afterMs / 60000)} 分钟无变化`, 'warn'];
+    if (w.status === 'interrupted') return ['观察中断', ''];
+    return null;
+  }
+  function watchText(w) {
+    if (!w) return null;
+    if (w.status === 'watching') return w.from === 'offline' ? '正在等待电脑上线…' : '正在等待电脑关机…';
+    if (w.status === 'changed') return changedText(w);
+    if (w.status === 'unchanged') return `${Math.round(w.afterMs / 60000)} 分钟内仍${STATE_SHORT[w.from]}`;
+    if (w.status === 'interrupted') return `观察中断：${w.reason || ''}`;
+    return null;
+  }
+
+  // ── 网络 ─────────────────────────────────────────────────────────────────
+
+  function fail(kind, message, extra) {
+    return Object.assign(new Error(message), { kind }, extra);
+  }
+
+  async function api(path, { method = 'GET', body, timeoutMs = 15000 } = {}) {
+    let res;
+    try {
+      res = await fetch(path, {
+        method,
+        credentials: 'same-origin',
+        redirect: 'manual',          // Access 会话过期时会 302 到登录页：在这里识别出来
+        cache: 'no-store',
+        headers: body !== undefined ? { 'Content-Type': 'application/json' } : undefined,
+        body: body !== undefined ? JSON.stringify(body) : undefined,
+        signal: timeoutSignal(timeoutMs),
+      });
+    } catch (err) {
+      throw fail('network', err && err.name === 'TimeoutError' ? '请求超时' : '网络连接失败');
+    }
+    if (res.type === 'opaqueredirect' || res.status === 0) throw fail('auth', 'Cloudflare 登录已过期', { code: 'expired' });
+    let data = null;
+    if ((res.headers.get('content-type') || '').includes('application/json')) {
+      try { data = await res.json(); } catch {}
+    }
+    if (res.ok && data) return data;
+    if (data && data.error === 'auth') throw fail('auth', data.message, { code: data.code, status: res.status });
+    // 本服务的认证错误都带 error:'auth'（上面已处理）；本服务自己的 403（如 Origin 校验）带 error:'request'，是普通错误。
+    // 其余 401/403 来自 Cloudflare Access（会话过期 / 被策略拒绝）
+    if (res.status === 401 || (res.status === 403 && !(data && data.error === 'request'))) {
+      throw fail('auth', `Cloudflare Access 拒绝了请求 · HTTP ${res.status}`, { code: 'expired' });
+    }
+    throw fail('http', (data && data.message) || `服务器返回 HTTP ${res.status}`, { status: res.status });
+  }
+
+  function setAuth(e) {
+    if (e.code === 'forbidden') {
+      auth = { text: `当前登录的账号没有权限：${e.message}`, act: ['换个账号登录', () => { location.href = '/cdn-cgi/access/logout'; }] };
+    } else if (e.code === 'config' || e.code === 'keys') {
+      auth = { text: `服务端暂时无法验证身份：${e.message}`, act: ['重试', () => { auth = null; refresh(); }] };
+    } else {
+      auth = { text: `${e.message}，需要重新登录。`, act: ['重新登录', () => location.reload()] };
+    }
+    clearTimeout(pollTimer);
+    render();
+  }
+
+  async function refresh() {
+    if (polling || auth) return;
+    polling = true;
+    clearTimeout(pollTimer);
+    try {
+      const t0 = Date.now();
+      const data = await api(`/api/state?hv=${hv}`);
+      const t1 = Date.now();
+      skew = Date.parse(data.serverTime) - (t0 + t1) / 2;
+      lastOkAt = Date.now();
+      pollError = null;
+      snap = data;
+      if (data.history) {
+        history = data.history;
+        hv = data.historyVersion;
+        onHistory();
+      }
+    } catch (e) {
+      if (e.kind === 'auth') setAuth(e);
+      else pollError = e.message;
+    } finally {
+      polling = false;
+      render();
+      schedule();
+    }
+  }
+
+  function schedule() {
+    clearTimeout(pollTimer);
+    if (document.hidden || auth) return;
+    const fast = pending || retryCtx || (snap && (snap.active || snap.watch));
+    pollTimer = setTimeout(refresh, fast ? POLL_FAST_MS : POLL_MS);
+  }
+
+  // ── 操作 ─────────────────────────────────────────────────────────────────
+
+  const state = () => (snap ? snap.pc.state : 'unknown');
+  const busy = () => Boolean(pending || (snap && snap.active));
+  const cooldownLeft = () => (snap && snap.cooldownUntil ? Math.max(0, Date.parse(snap.cooldownUntil) - now()) : 0);
+  const ready = () => Boolean(snap) && !busy() && !auth;   // 拿到了状态、没有操作在执行、登录有效
+  const canPress = () => ready() && cooldownLeft() === 0;
+
+  // 按钮和滑槽上的叫法：短按按电脑状态叫「开机 / 关机」，状态未知时叫「短按电源键」（开着会关、关着会开）
+  function pressLabel(action, st) {
+    if (action === 'force') return '强制关机';
+    return st === 'offline' ? '开机' : st === 'online' ? '关机' : '短按电源键';
+  }
+
+  async function send(action, expect, requestId) {
+    const id = requestId || uuid();
+    const label = pressLabel(action, expect);
+    pending = { action, expect, requestId: id, label };
+    retryCtx = null;
+    render();
+    // 按键请求要等 pcpower 跑完才返回：期间尽快拉一次状态，显示服务端的执行进度
+    clearTimeout(pollTimer);
+    pollTimer = setTimeout(refresh, 400);
+    try {
+      // 结果不弹提示（自己点的）：看状态框、按钮和新增那条（会高亮闪烁）的操作记录
+      await api('/api/press', { method: 'POST', body: { action, expect, requestId: id }, timeoutMs: 45000 });
+    } catch (e) {
+      if (e.kind === 'auth') {
+        setAuth(e);   // 顶部横幅
+      } else if (e.kind === 'network' || (e.kind === 'http' && e.status >= 500)) {
+        // 请求可能已经到达服务器并执行了：记下来，等记录核对或用同一 requestId 重试（不会重复按），顶部横幅提示
+        retryCtx = { action, expect, requestId: id, label, at: Date.now(), reason: e.message };
+      } else {
+        // 被服务器直接拒绝、不会留下记录（参数 / 来源校验之类）：按钮闪一下红色，原因放悬停提示
+        flashBad(rows[action].btn, e.message);
+      }
+    } finally {
+      pending = null;
+      render();
+      refresh();
+    }
+  }
+
+  function onHistory() {
+    for (const e of history) {
+      const cur = e.watch && e.watch.status;
+      const prev = watchSeen.get(e.id);
+      // 观察结果是过一会儿自己出来的（不是刚点的），保留提示
+      if (prev === 'watching' && cur && cur !== 'watching') toast(`${plain(e.label)}：${watchText(e.watch)}`, cur === 'changed' ? 'ok' : 'warn');
+      if (cur) watchSeen.set(e.id, cur);
+    }
+    if (retryCtx) {
+      const hit = history.find((e) => e.requestId === retryCtx.requestId);
+      if (hit && hit.outcome !== 'running') {
+        toast(`「${retryCtx.label}」已查明：${plain(hit.message)}`, hit.outcome === 'ok' ? 'ok' : 'warn');
+        retryCtx = null;
+      }
+    }
+    renderHistory();
+  }
+
+  // ── 滑块确认 ─────────────────────────────────────────────────────────────
+  // 点「开机/关机」或「强制关机」→ 按钮本身缩成扁的白色滑块，滑槽在它身后出现，把滑块拖到另一头松手才执行。
+  // 开机/关机从左往右滑，强制关机从右往左滑。滑槽颜色随滑块位置从绿变红。
+  // 轻点滑块（没拖动）= 取消，变回按钮；3 秒没有操作或按 Esc 也会变回按钮。
+
+  const reduceMotion = () => window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches;
+  // 滑槽颜色：起点绿，终点就是强制关机按钮的红（--danger，深色模式也跟着变），在 oklch 里插值、中间经过黄
+  const SLIDE_START = 'oklch(0.56 0.15 145)';
+  let hasMix = false;
+  try { hasMix = CSS.supports('color', 'color-mix(in oklch, red 50%, blue)'); } catch {}
+  function slideColor(p) {
+    return hasMix
+      ? `color-mix(in oklch, var(--danger) ${(p * 100).toFixed(1)}%, ${SLIDE_START})`
+      : `hsl(${Math.round(130 * (1 - p))} 55% 38%)`;
+  }
+
+  const TAP_SLOP = 4;   // 按下后移动不超过这么多像素算「轻点」
+
+  /**
+   * 让按钮在展开状态下当滑块用。按钮没展开时不处理指针，点击照常触发（展开）。
+   * @param {HTMLElement} act 行容器（data-armed / data-dir）
+   * @param {HTMLButtonElement} knob 按钮 = 展开后的滑块
+   * @param {HTMLElement} track 滑槽
+   */
+  function makeSlider(act, knob, track, { onConfirm, onTap, onActivity }) {
+    const dir = act.dataset.dir === 'rtl' ? -1 : 1;   // 1：往右滑；-1：往左滑
+    const PAD = 5;
+    let p = 0;
+    let drag = null;
+    let raf = 0;
+    let swallowClickUntil = 0;   // 拖动 / 轻点 / 键盘处理过之后，紧跟着的 click 不再当作「点按钮」
+    // 只吞同一次按下 / 松开带出来的 click：新的一次按下就清掉（轻点滑槽取消时后面不会有按钮的 click，窗口不能留着吞掉下一次真正的点击）
+    document.addEventListener('pointerdown', () => { if (!drag) swallowClickUntil = 0; }, true);
+    const isArmed = () => act.hasAttribute('data-armed');
+    const travel = () => Math.max(1, track.clientWidth - knob.offsetWidth - PAD * 2);
+
+    function draw() {
+      knob.style.transform = `translateX(${(dir * p * travel()).toFixed(1)}px)`;
+      if (!isArmed()) return;
+      const c = slideColor(p);
+      track.style.backgroundColor = c;
+      knob.style.color = c;
+      knob.setAttribute('aria-valuenow', String(Math.round(p * 100)));
+      knob.setAttribute('aria-valuetext', p >= CONFIRM_AT ? '已到头，按回车确认' : `${Math.round(p * 100)}%`);
+    }
+    function set(v) { p = Math.min(1, Math.max(0, v)); draw(); }
+    // 回弹用 JS 逐帧（颜色要跟着变），期间关掉 CSS 过渡
+    function animateTo(target) {
+      cancelAnimationFrame(raf);
+      const from = p;
+      const t0 = performance.now();
+      const dur = reduceMotion() ? 0 : 200;
+      knob.classList.add('dragging');
+      const step = (t) => {
+        const k = dur ? Math.min(1, (t - t0) / dur) : 1;
+        set(from + (target - from) * (1 - (1 - k) ** 3));
+        if (k < 1) raf = requestAnimationFrame(step);
+        else knob.classList.remove('dragging');
+      };
+      raf = requestAnimationFrame(step);
+    }
+    function endDrag() {
+      const d = drag;
+      drag = null;
+      knob.classList.remove('dragging');
+      if (d) { try { knob.releasePointerCapture(d.id); } catch {} }
+      swallowClickUntil = performance.now() + 600;
+      return d;
+    }
+
+    // 只有按住滑块本身才能拖：在滑槽上拖不会带动滑块，免得误触。
+    // 轻点滑槽算「点了别处」，由页面级的「点别处还原」处理
+    knob.addEventListener('pointerdown', (e) => {
+      if (!isArmed() || drag || (e.pointerType === 'mouse' && e.button !== 0)) return;
+      e.preventDefault();   // 拖动时不选中文字、不触发页面滚动
+      cancelAnimationFrame(raf);
+      try { knob.setPointerCapture(e.pointerId); } catch {}
+      drag = { id: e.pointerId, x0: e.clientX, p0: p, moved: false };
+      knob.classList.add('dragging');
+      onActivity();
+    });
+    knob.addEventListener('pointermove', (e) => {
+      if (!drag || e.pointerId !== drag.id) return;
+      const dx = e.clientX - drag.x0;
+      if (Math.abs(dx) > TAP_SLOP) drag.moved = true;
+      if (drag.moved) set(drag.p0 + (dir * dx) / travel());
+      onActivity();
+    });
+    // 只有拖到头松手才执行；没拖动 = 轻点 = 取消；被系统打断（来电、手势等）一律当作没确认
+    knob.addEventListener('pointerup', (e) => {
+      if (!drag || e.pointerId !== drag.id) return;
+      const d = endDrag();
+      if (!d.moved) onTap();
+      else if (p >= CONFIRM_AT) { set(1); onConfirm(); }
+      else animateTo(0);
+    });
+    const abort = (e) => { if (drag && e.pointerId === drag.id) { endDrag(); animateTo(0); } };
+    knob.addEventListener('pointercancel', abort);
+    knob.addEventListener('lostpointercapture', abort);
+    knob.addEventListener('contextmenu', (e) => { if (isArmed()) e.preventDefault(); });
+    // 键盘（展开时）：方向键按滑动方向前进 / Home / End；到头按回车或空格确认，没到头按 = 取消
+    const STEP = { ArrowRight: 0.1 * dir, ArrowLeft: -0.1 * dir, ArrowUp: 0.1, ArrowDown: -0.1, PageUp: 0.25, PageDown: -0.25 };
+    knob.addEventListener('keydown', (e) => {
+      if (!isArmed()) return;
+      if (Object.hasOwn(STEP, e.key)) set(p + STEP[e.key]);
+      else if (e.key === 'Home') set(0);
+      else if (e.key === 'End') set(1);
+      else if (e.key === 'Enter' || e.key === ' ') {
+        if (!e.repeat) { swallowClickUntil = performance.now() + 600; if (p >= CONFIRM_AT) onConfirm(); else onTap(); }
+      } else return;
+      e.preventDefault();
+      onActivity();
+    });
+    knob.addEventListener('keyup', (e) => { if (e.key === ' ' && performance.now() < swallowClickUntil) e.preventDefault(); });
+
+    return {
+      draw,
+      // 展开时：回到起点并画出滑槽颜色
+      reset() { cancelAnimationFrame(raf); if (drag) endDrag(); set(0); },
+      // 变回按钮时：滑块随 CSS 过渡回到起点（变宽的同时）；滑槽颜色不动，按钮长回去盖住它之后它才隐藏
+      park() {
+        cancelAnimationFrame(raf);
+        if (drag) endDrag();
+        knob.classList.remove('dragging');
+        p = 0;
+        knob.style.transform = 'translateX(0px)';
+        knob.style.color = '';
+      },
+      // 这次 click 是不是拖动 / 轻点 / 键盘之后紧跟的那一下（已经处理过了）
+      consumeClick() {
+        if (performance.now() < swallowClickUntil) { swallowClickUntil = 0; return true; }
+        return false;
+      },
+      get dragging() { return Boolean(drag); },
+    };
+  }
+
+  /**
+   * 展开的滑块 /「确认清空」：ARM_IDLE_MS 内没有操作就还原。鼠标停在 hoverEl 上或 held() 为真（正在拖）时不还原，
+   * 移开后重新计时。只认 pointerType === 'mouse'：iPhone 点过之后会一直保持 :hover。
+   */
+  function idleCloser(hoverEl, { isOpen, close, held = () => false }) {
+    let timer = 0;
+    let hovered = false;
+    const restart = () => {
+      clearTimeout(timer);
+      timer = setTimeout(() => { if (hovered || held()) restart(); else close(); }, ARM_IDLE_MS);
+    };
+    hoverEl.addEventListener('pointerenter', (e) => { if (e.pointerType === 'mouse') hovered = true; });
+    hoverEl.addEventListener('pointerleave', (e) => {
+      if (e.pointerType !== 'mouse') return;
+      hovered = false;
+      if (isOpen()) restart();
+    });
+    return { restart, stop: () => clearTimeout(timer) };
+  }
+
+  const rows = {
+    short: { act: $('act-power'), btn: ui.power, track: $('slide-power'), verb: '滑到右端' },
+    force: { act: $('act-force'), btn: ui.force, track: $('slide-force'), verb: '滑到左端' },
+  };
+  const armedRow = () => armed && rows[armed.action];
+  for (const [action, r] of Object.entries(rows)) {
+    r.idle = idleCloser(r.act, {
+      isOpen: () => armedRow() === r,
+      close: () => { if (armedRow() === r) disarm(); },
+      held: () => r.slider.dragging,
+    });
+    r.slider = makeSlider(r.act, r.btn, r.track, {
+      onConfirm: confirmArmed,
+      onTap: () => disarm({ focusButton: true }),
+      onActivity: () => r.idle.restart(),
+    });
+    r.text = r.track.querySelector('.s-text .shine');
+    r.btn.style.transform = 'translateX(0px)';
+    // 按钮展开后就是滑块：拖动 / 轻点 / 键盘由滑块自己处理，紧跟着的 click 不再当作「点按钮」
+    r.btn.addEventListener('click', () => { if (!r.slider.consumeClick()) arm(action); });
+    // 缩成滑块的过渡结束后按最终尺寸重算一次位置
+    r.btn.addEventListener('transitionend', (e) => {
+      if (e.propertyName === 'width' && armedRow() === r) r.slider.draw();
+    });
+  }
+
+  const A11Y_SLIDER = ['role', 'aria-valuemin', 'aria-valuemax', 'aria-valuenow', 'aria-valuetext', 'aria-label'];
+
+  function arm(action) {
+    if (armed && armed.action === action) return disarm({ focusButton: true }); // 再点一次 = 取消
+    if (!canPress()) return;
+    disarm();
+    const st = state();
+    const r = rows[action];
+    const name = pressLabel(action, st);
+    armed = { action, expect: st };
+    r.text.textContent = `滑动来${name}`;
+    r.act.dataset.armed = '';
+    r.btn.setAttribute('aria-expanded', 'true');
+    r.btn.setAttribute('role', 'slider');
+    r.btn.setAttribute('aria-valuemin', '0');
+    r.btn.setAttribute('aria-valuemax', '100');
+    r.btn.setAttribute('aria-label', `${r.verb}松手以${name}，轻点取消`);
+    r.slider.reset();
+    r.idle.restart();
+    r.btn.focus({ preventScroll: true });
+  }
+
+  function disarm({ focusButton = false } = {}) {
+    const r = armedRow();
+    if (!r) return;
+    r.idle.stop();
+    armed = null;
+    r.slider.park();
+    delete r.act.dataset.armed;
+    r.btn.setAttribute('aria-expanded', 'false');
+    for (const a of A11Y_SLIDER) r.btn.removeAttribute(a);
+    if (focusButton) r.btn.focus({ preventScroll: true });
+  }
+
+  function confirmArmed() {
+    const a = armed;
+    if (!a) return;
+    disarm();
+    // 自己刚滑的：不弹提示。没能执行就让按钮闪一下红色（按钮文字已经按新状态变了）
+    const btn = rows[a.action].btn;
+    if (!canPress()) return flashBad(btn, '现在不能操作');
+    if (state() !== a.expect) return flashBad(btn, `电脑状态刚刚变为「${STATE_SHORT[state()]}」`);
+    send(a.action, a.expect);
+  }
+
+  // ── 「展开 / 待确认」状态：点「任何别的地方」都还原 ──────────────────────
+  // 滑块（按钮变成的滑块）和「确认清空」共用这套规则：
+  // · 轻点页面任何位置（空白、状态框、记录、横幅、底部提示、别的按钮）都算；点到的按钮 / 链接照常生效
+  //   （点 Uno 同时开始测试，点另一个电源按钮就切过去，滑块展开时点「清空」就进入确认清空）
+  // · 用 pointerdown + pointerup 判断「轻点」：移动超过 10px 是滚动 / 拖选，不算；
+  //   禁用的按钮不会派发 click，但会派发 pointer 事件，所以点灰掉的按钮也能还原。
+  //   不用 click 判断：鼠标按住拖选后松手，浏览器也会在共同祖先上补一个 click；
+  //   键盘「点」别的按钮之前焦点已经离开，由 focusout 处理
+  // · 正在拖滑块时（多指）别处的触碰不算；右键、Tab 把焦点移走、切到别的标签页 / App、窗口失去焦点也还原
+  // · 自己（滑块本身 / 「确认清空」按钮）不算「别处」：滑块拖 = 拖动、轻点 = 取消；「确认清空」再点 = 清空。
+  //   滑槽算「别处」：轻点滑槽 = 取消；在滑槽上拖什么都不做（不会带动滑块）
+  const dismissables = [
+    // 滑块：这一行里只有滑块本身算「里面」，滑槽算别处
+    { open: () => Boolean(armed), inside: (t) => Boolean(armedRow() && t instanceof Node && armedRow().btn.contains(t)), holding: () => Boolean(armedRow() && armedRow().slider.dragging), close: () => disarm() },
+    { open: () => clearArmed, inside: (t) => t instanceof Node && ui.clear.contains(t), holding: () => false, close: () => setClearArmed(false) },
+  ];
+  const closeOutside = (target) => {
+    for (const d of dismissables) if (d.open() && !d.holding() && !d.inside(target)) d.close();
+  };
+  const downAt = new Map();   // pointerId → 按下的位置和元素
+  document.addEventListener('pointerdown', (e) => {
+    downAt.set(e.pointerId, { x: e.clientX, y: e.clientY, target: e.target });
+  }, true);
+  document.addEventListener('pointerup', (e) => {
+    const d = downAt.get(e.pointerId);
+    downAt.delete(e.pointerId);
+    if (!d || Math.hypot(e.clientX - d.x, e.clientY - d.y) > 10) return;
+    closeOutside(d.target);
+  }, true);
+  document.addEventListener('pointercancel', (e) => downAt.delete(e.pointerId), true);
+  document.addEventListener('contextmenu', (e) => closeOutside(e.target), true);
+  // 焦点离开（比如按 Tab 走开）。如果是在别处按下鼠标 / 手指引起的，交给松手时按移动距离判断：拖选 / 滚动不算
+  for (const r of Object.values(rows)) {
+    r.btn.addEventListener('focusout', (e) => {
+      if (downAt.size) return;
+      if (armedRow() === r && !r.slider.dragging && !r.act.contains(e.relatedTarget)) disarm();
+    });
+  }
+  ui.clear.addEventListener('focusout', () => { if (!downAt.size && clearArmed) setClearArmed(false); });
+  const closeAll = () => { for (const d of dismissables) if (d.open()) d.close(); };
+  document.addEventListener('visibilitychange', () => { if (document.hidden) closeAll(); });
+  window.addEventListener('blur', closeAll);
+
+  document.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape' && armed) { e.preventDefault(); disarm({ focusButton: true }); }
+  });
+  window.addEventListener('resize', () => { if (armed) armedRow().slider.draw(); });
+
+  // ── Uno 测试 ─────────────────────────────────────────────────────────────
+  // 结果只用按钮颜色表达（通过绿、失败红），UNO_HOLD_MS 后渐变回原样；详细结果在操作记录里
+  const UNO_TITLE = ui.uno.title;
+  const UNO_HOLD_MS = { ok: 1500, bad: 3000 };
+  let unoTimer = 0;
+  function unoShow(kind, text) {
+    clearTimeout(unoTimer);
+    ui.uno.dataset.result = kind;
+    ui.unoResult.textContent = text ? `Uno：${text}` : '';   // 读屏
+    ui.uno.title = text ? `Uno：${text}` : UNO_TITLE;
+    if (UNO_HOLD_MS[kind]) {
+      unoTimer = setTimeout(() => {
+        delete ui.uno.dataset.result;
+        ui.uno.title = UNO_TITLE;
+      }, UNO_HOLD_MS[kind]);
+    }
+  }
+  ui.uno.addEventListener('click', async () => {
+    unoBusy = true;
+    unoShow('busy', '');
+    render();
+    try {
+      const r = await api('/api/uno-check', { method: 'POST', body: {}, timeoutMs: 20000 });
+      unoShow(r.ok ? 'ok' : 'bad', r.message);
+    } catch (e) {
+      if (e.kind === 'auth') setAuth(e);
+      unoShow('bad', e.message);
+    } finally {
+      unoBusy = false;
+      render();
+      refresh();   // 马上拉一次记录，新的「Uno 测试」那条就会出现
+    }
+  });
+
+  // 自己点的操作没成功、又不会留下记录时：按钮闪一下红色（不弹提示），原因放进悬停提示
+  function flashBad(btn, why) {
+    btn.dataset.flash = 'bad';
+    if (why) btn.title = why;
+    clearTimeout(btn.flashTimer);
+    btn.flashTimer = setTimeout(() => { delete btn.dataset.flash; }, 1200);
+  }
+
+  // ── 清空记录 ─────────────────────────────────────────────────────────────
+  // 点一下 → 变红「确认清空」，再点才清空；列表变空本身就是结果。
+  // 和滑块一样：3 秒没有操作就还原（鼠标停在按钮上时不还原）；点别处、Tab 走开、切后台也还原
+  let clearArmed = false;
+  let clearing = false;
+  const clearIdle = idleCloser(ui.clear, { isOpen: () => clearArmed, close: () => setClearArmed(false) });
+  function setClearArmed(on) {
+    clearArmed = on;
+    ui.clear.toggleAttribute('data-armed', on);
+    ui.clearLabel.textContent = on ? '确认清空' : '清空';
+    if (on) clearIdle.restart(); else clearIdle.stop();
+  }
+  ui.clear.addEventListener('click', async () => {
+    if (!clearArmed) return setClearArmed(true);
+    setClearArmed(false);
+    clearing = true;
+    render();
+    try {
+      await api('/api/history/clear', { method: 'POST', body: {} });
+      history = [];          // 立刻清掉；下一次轮询会同步新的记录版本
+      renderHistory();
+    } catch (e) {
+      if (e.kind === 'auth') setAuth(e);
+      flashBad(ui.clear, e.message);
+    } finally {
+      clearing = false;
+      render();
+      refresh();
+    }
+  });
+
+  // ── 渲染 ─────────────────────────────────────────────────────────────────
+
+  let toastTimer = 0;
+  function toast(text, kind = '') {
+    ui.toast.textContent = text;
+    ui.toast.dataset.kind = kind;
+    ui.toast.hidden = false;
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => { ui.toast.hidden = true; }, kind === 'ok' ? 4000 : 8000);
+  }
+
+  function renderBanner() {
+    let text = null, kind = 'warn', acts = [], title = '';
+    if (auth) {
+      text = auth.text; kind = 'bad'; acts = [auth.act];
+    } else if (retryCtx) {
+      // 中断原因放悬停提示；「重试」用同一请求编号，服务器不会重复按；超过 RETRY_WINDOW_MS 只留「知道了」
+      text = `「${retryCtx.label}」请求中断，是否执行未确认`;
+      title = retryCtx.reason;
+      if (Date.now() - retryCtx.at > RETRY_WINDOW_MS) {
+        acts = [['知道了', () => { retryCtx = null; render(); }]];
+      } else {
+        const r = retryCtx;
+        acts = [
+          ['重试', () => { if (!busy()) send(r.action, r.expect, r.requestId); }],
+          ['忽略', () => { retryCtx = null; render(); }],
+        ];
+      }
+    } else if (pollError && (!snap || Date.now() - lastOkAt > STALE_MS)) {
+      // 一直在自动重试；原因放悬停提示
+      text = snap ? `连不上服务器 · 状态停留在 ${new Date(lastOkAt).toLocaleTimeString('zh-CN', { hour12: false })}` : '连不上服务器';
+      title = pollError;
+    }
+    ui.banner.hidden = !text;
+    if (!text) return;
+    ui.banner.dataset.kind = kind;
+    ui.banner.title = title || '';
+    setText(ui.bannerText, text);
+    const key = JSON.stringify(acts.map((a) => a[0]));
+    if (ui.bannerActs.dataset.key !== key) {
+      ui.bannerActs.dataset.key = key;
+      ui.bannerActs.replaceChildren(...acts.map(([label, fn]) => {
+        const b = el('button', 'btn sm', label);
+        b.type = 'button';
+        b.addEventListener('click', fn);
+        return b;
+      }));
+    }
+  }
+
+  // 收起时保留最后的文字，随高度过渡一起淡出
+  function showProgress(on) {
+    ui.progress.toggleAttribute('data-open', on);
+    ui.progress.setAttribute('aria-hidden', String(!on));
+  }
+
+  function renderStatus() {
+    const st = state();
+    if (!snap) {
+      ui.lamp.dataset.state = 'unknown';
+      setText(ui.stateText, '正在连接…');
+      showProgress(false);
+      return;
+    }
+    const act = snap.active;
+    ui.lamp.dataset.state = act || pending ? 'busy' : st;
+    setText(ui.stateText, act ? `正在执行：${plain(act.label)}` : pending ? `正在发送：${pending.label}` : STATE_TEXT[st]);
+    ui.stateText.title = st === 'unknown' && snap.pc.detail ? snap.pc.detail : '';
+
+    let ptext = null, frac = 0;
+    if (act) {
+      const elapsed = Math.max(0, now() - Date.parse(act.startedAt));
+      const total = (act.ms || 0) + 1500; // 状态检查 + 与 Uno 握手的大致开销
+      frac = Math.min(1, elapsed / total);
+      ptext = act.ms >= 1000 ? `${plain(act.label)}… ${(elapsed / 1000).toFixed(0)} / ${(act.ms / 1000).toFixed(act.ms % 1000 ? 1 : 0)} 秒` : `${plain(act.label)}…`;
+    } else if (snap.watch) {
+      const elapsed = Math.max(0, now() - Date.parse(snap.watch.startedAt));
+      frac = Math.min(1, elapsed / snap.watch.maxMs);
+      ptext = `${snap.watch.from === 'offline' ? '等待电脑上线' : '等待电脑关机'}… ${secs(elapsed)} 秒`;   // 最多观察 maxMs（5 分钟），进度条按它算
+    }
+    showProgress(Boolean(ptext));
+    if (ptext) {
+      ui.progressText.textContent = ptext;
+      ui.progressBar.style.transform = `scaleX(${frac})`;
+    }
+  }
+
+  function renderButtons() {
+    const st = state();
+    const cd = cooldownLeft();
+    const total = (snap && snap.cooldownTotalMs) || cd;
+    const sec = cd > 0 ? `${Math.ceil(cd / 1000)} 秒` : '';
+    const why = cd > 0 ? `${snap.cooldownForce ? '刚强制关机' : '刚按过电源键'}，${sec}后可再按` : '';
+    // 还没拿到电脑状态（刚打开页面、等第一次 ping）时只显示电源图标，不显示文字；
+    // 拿到状态后：在线 = 关机，无响应 = 开机，ping 出错（状态未知）= 短按电源键（开着会关、关着会开）
+    setText(ui.powerLabel, snap ? pressLabel('short', st) : '');
+    for (const [btn, pill, bar] of [[ui.power, ui.powerCd, ui.powerCdBar], [ui.force, ui.forceCd, ui.forceCdBar]]) {
+      setText(pill, sec);
+      pill.hidden = !sec;
+      // 冷却刚开始：直接满格（不从 0 长出来），之后每次渲染平滑缩短
+      const v = cd > 0 && total ? Math.min(1, cd / total) : 0;
+      if (v > 0 && !(bar.cdValue > 0)) {
+        bar.style.transition = 'none';
+        bar.style.transform = `scaleX(${v.toFixed(3)})`;
+        void bar.offsetWidth;
+        bar.style.transition = '';
+      } else {
+        bar.style.transform = `scaleX(${v.toFixed(3)})`;
+      }
+      bar.cdValue = v;
+      btn.title = why;
+    }
+    const can = canPress();
+    ui.power.disabled = !can;
+    ui.force.disabled = !can;
+    ui.uno.disabled = !ready() || unoBusy;
+    ui.clear.disabled = !ready() || clearing || history.length === 0;
+    if (ui.clear.disabled && clearArmed) setClearArmed(false);
+  }
+
+  // 已登录的账号、IP、位置不在页面上显示，放在「退出登录」的悬停提示里
+  function renderMe() {
+    const m = snap && snap.me;
+    if (!m) return;
+    const bits = [`已登录 ${m.email}`];
+    if (m.ip) bits.push(m.ip);
+    const p = place(m);
+    if (p) bits.push(p);
+    ui.logoutTop.title = bits.join(' · ');
+  }
+
+  function render() {
+    renderBanner();
+    renderStatus();
+    renderButtons();
+    renderMe();
+    // 滑块展开期间电脑状态变了 / 有别的操作开始了 / 登录失效：收起，让用户按新状态重新确认
+    if (armed && snap && (state() !== armed.expect || !canPress())) {
+      const changed = state() !== armed.expect;
+      const other = busy();
+      disarm();
+      if (changed) toast(`电脑状态刚刚变为「${STATE_SHORT[state()]}」，请重新确认`, 'warn');
+      else if (other) toast('有其他操作正在进行，已收起滑块', 'warn');
+    }
+  }
+
+  // 详情里的单线条小图标（静态字符串，不含用户数据）
+  const ICONS = {
+    clock: '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',
+    power: '<path d="M12 3v8"/><path d="M7.05 6.05a7 7 0 1 0 9.9 0"/>',
+    user: '<circle cx="12" cy="8" r="4"/><path d="M4 21c0-4 3.6-6.5 8-6.5s8 2.5 8 6.5"/>',
+    globe: '<circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18"/>',
+    pin: '<path d="M12 21s-7-6.2-7-11a7 7 0 0 1 14 0c0 4.8-7 11-7 11z"/><circle cx="12" cy="10" r="2.5"/>',
+    device: '<rect x="6" y="2.5" width="12" height="19" rx="2.5"/><path d="M11 18h2"/>',
+    cloud: '<path d="M7 18.5a4.5 4.5 0 0 1-.6-8.96A6 6 0 0 1 17.8 9 4.75 4.75 0 0 1 17.5 18.5z"/>',
+    timer: '<circle cx="12" cy="13" r="8"/><path d="M12 9v4l2.5 1.5M9.5 2.5h5"/>',
+    hash: '<path d="M5 9h14M5 15h14M10.5 3.5 8.5 20.5M15.5 3.5l-2 17"/>',
+  };
+  function icon(name) {
+    const s = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+    s.setAttribute('viewBox', '0 0 24 24');
+    s.setAttribute('class', 'i');
+    s.setAttribute('aria-hidden', 'true');
+    s.innerHTML = ICONS[name];
+    return s;
+  }
+
+  function renderEntry(e) {
+    const li = el('li', 'h-item');
+    li.dataset.executed = e.executed || '';
+    const f = flashAt.get(e.id);
+    if (f != null) {
+      li.classList.add('h-new');
+      li.style.setProperty('--flash-delay', `${-Math.round(performance.now() - f)}ms`);
+      li.addEventListener('animationend', () => {
+        li.classList.remove('h-new');
+        flashAt.delete(e.id);
+      }, { once: true });
+    }
+    const det = el('details');
+    det.open = openDetails.has(e.id);
+    const top = el('summary', 'h-top');
+    const [olabel, okind] = (e.action === 'ping' ? PING_OUTCOME : OUTCOME)[e.outcome] || [e.outcome, ''];
+    const badge = el('span', 'badge', olabel);
+    badge.dataset.kind = okind;
+    const time = el('time', 'h-time', fmtTime(e.requestedAt));
+    time.dateTime = e.requestedAt;
+    time.title = `UTC ${e.requestedAt}`;
+    top.append(el('span', 'h-label', plain(e.label)), badge);
+    // 按键后的观察结果做成第二个小标签（完整文字在悬停提示里）
+    const wc = watchChip(e.watch);
+    if (wc) {
+      const chip = el('span', 'badge', wc[0]);
+      chip.dataset.kind = wc[1];
+      chip.title = watchText(e.watch);
+      top.append(chip);
+    }
+    top.append(time);
+    const w = e.who || {};
+
+    const body = el('div', 'det-body');
+    const inner = el('div', 'det-inner');
+    body.append(inner);
+    top.addEventListener('click', (ev) => {
+      ev.preventDefault();   // 自己控制开合，才能做拉下 / 收回动画
+      toggleDetails(det, body, e.id);
+    });
+    det.append(top, body);
+    // 详情：没有文字标签，每行一个图标 + 值，字段名在悬停提示里。
+    // 「结果 / 是否执行 / 观察结果」和上面的标签重复，不列；没成功时把原因放在带底色的框里。
+    if (e.outcome !== 'ok' && e.message) {
+      const m = el('div', 'h-msg', plain(e.message));
+      m.dataset.kind = okind;
+      inner.append(m);
+    }
+    const facts = el('div', 'facts');
+    const fact = (name, title, value, cls) => {
+      if (value == null || value === '') return;
+      const row = el('div', `fact${cls ? ` ${cls}` : ''}`);
+      row.title = title;
+      const v = el('span', 'v');
+      if (value instanceof Node) v.append(value); else v.textContent = value;
+      row.append(icon(name), v);
+      facts.append(row);
+    };
+    fact('clock', `请求时间 · UTC ${e.requestedAt}${w.timezone ? ` · 访问者时区 ${w.timezone}` : ''}`, new Date(e.requestedAt).toLocaleString('zh-CN', { hour12: false }));
+    if (e.before) {
+      const st = el('span', 'st');
+      st.append(el('i', 'st-dot'), STATE_SHORT[e.before.state]);
+      st.firstChild.dataset.state = e.before.state;
+      fact('power', `执行前电脑状态 · ${fmtTime(e.before.checkedAt)}${e.expect ? ` · 确认时看到 ${STATE_SHORT[e.expect]}` : ''}`, st);
+    }
+    fact('user', '账号', w.email);
+    fact('globe', 'IP', w.ip);
+    const where = [place(w), w.postalCode].filter(Boolean).join(' · ');
+    if (where && w.latitude && w.longitude) {
+      const a = el('a', null, where);
+      a.href = `https://www.openstreetmap.org/?mlat=${encodeURIComponent(w.latitude)}&mlon=${encodeURIComponent(w.longitude)}#map=11/${encodeURIComponent(w.latitude)}/${encodeURIComponent(w.longitude)}`;
+      a.target = '_blank';
+      a.rel = 'noopener noreferrer';
+      fact('pin', `位置 · 坐标 ${w.latitude}, ${w.longitude} · 按 IP 推算，可能不准`, a);
+    } else {
+      fact('pin', '位置', where);
+    }
+    fact('device', w.userAgent || '设备', device(w.userAgent));
+    fact('cloud', 'Cloudflare Ray', w.ray);
+    if (e.durationMs != null) fact('timer', `pcpower 用时${e.ms != null ? ` · 按住 ${e.ms} 毫秒` : ''}`, `${(e.durationMs / 1000).toFixed(2)} 秒`);
+    fact('hash', '记录编号', e.id, 'mono');
+    inner.append(facts);
+    if (e.output) {
+      const out = el('pre', 'out', e.output);
+      out.title = 'pcpower 输出';
+      inner.append(out);
+    }
+    li.append(det);
+    return li;
+  }
+
+  // 详情拉下 / 收回：动画高度。动画中途再点，从当前高度接着反向走，不会跳
+  function toggleDetails(det, body, id) {
+    const opening = !det.open || det.dataset.closing === '1';
+    const running = det._anim;
+    const from = running ? body.getBoundingClientRect().height : null;
+    if (running) { running.onfinish = null; running.cancel(); }
+    det._anim = null;
+    if (opening) openDetails.add(id); else openDetails.delete(id);
+    const finish = () => { body.style.overflow = ''; det._anim = null; };
+
+    if (opening) {
+      delete det.dataset.closing;
+      det.open = true;
+      if (reduceMotion()) return;
+      const to = body.scrollHeight;
+      body.style.overflow = 'hidden';
+      det._anim = body.animate(
+        [{ height: `${from ?? 0}px`, opacity: from == null ? 0 : 1 }, { height: `${to}px`, opacity: 1 }],
+        { duration: 260, easing: 'cubic-bezier(.2, .7, .3, 1)' },
+      );
+      det._anim.onfinish = finish;
+    } else {
+      if (reduceMotion()) { det.open = false; return; }
+      det.dataset.closing = '1';
+      body.style.overflow = 'hidden';
+      det._anim = body.animate(
+        [{ height: `${from ?? body.getBoundingClientRect().height}px`, opacity: 1 }, { height: '0px', opacity: 0 }],
+        { duration: 200, easing: 'ease-in', fill: 'forwards' },
+      );
+      det._anim.onfinish = () => {
+        det.open = false;
+        delete det.dataset.closing;
+        det._anim.cancel();   // 去掉 fill，details 已关上，看不到
+        finish();
+      };
+    }
+  }
+
+  function renderHistory() {
+    const t = performance.now();
+    for (const [id, t0] of flashAt) if (t - t0 >= FLASH_MS) flashAt.delete(id);
+    for (const e of history) {
+      if (knownIds.has(e.id)) continue;
+      knownIds.add(e.id);
+      if (historyShown) flashAt.set(e.id, t);
+    }
+    historyShown = true;
+    ui.list.replaceChildren(...history.map(renderEntry));
+  }
+
+  // ── 启动 ─────────────────────────────────────────────────────────────────
+
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden) clearTimeout(pollTimer);
+    else refresh();
+  });
+  window.addEventListener('pageshow', (e) => { if (e.persisted) refresh(); });
+  window.addEventListener('online', () => refresh());
+  setInterval(() => { if (!document.hidden) render(); }, 500);
+
+  render();
+  refresh();
+})();
+</script>
+</body>
+</html>

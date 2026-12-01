@@ -1,0 +1,51 @@
+#!/bin/bash
+# 测试 / 本地开发用的假 pcpower：输出格式与退出码模仿 /usr/local/bin/pcpower，不碰任何串口。
+# 环境变量：
+#   FAKE_PCPOWER_LOG    每次调用把参数追加到这个文件（测试据此断言调用了什么）
+#   FAKE_PCPOWER_STATE  模拟电脑状态的文件，内容 on / off（缺省 off）；short 切换，force 置 off
+#   FAKE_PCPOWER_MODE   ok（缺省）| busy | nouno | noack | unoerr | noserial | hang | garbled
+#   FAKE_PCPOWER_SLEEP  1 = 真的等待脉冲时长（本地开发看进度条用）
+set -u
+[ -n "${FAKE_PCPOWER_LOG:-}" ] && printf '%s\n' "$*" >> "$FAKE_PCPOWER_LOG"
+STATE_FILE=${FAKE_PCPOWER_STATE:-}
+MODE=${FAKE_PCPOWER_MODE:-ok}
+
+state() { [ -n "$STATE_FILE" ] && [ -f "$STATE_FILE" ] && cat "$STATE_FILE" || echo off; }
+set_state() { [ -n "$STATE_FILE" ] && printf '%s' "$1" > "$STATE_FILE"; }
+
+if [ "$MODE" = busy ]; then echo "另一个 pcpower 正在运行" >&2; exit 1; fi
+if [ "$MODE" = hang ]; then sleep 30; exit 0; fi
+
+if [ "${1:-}" = status ]; then
+  if [ "$MODE" = garbled ]; then echo "???"; exit 0; fi
+  if [ "$(state)" = on ]; then echo "电脑在线（已开机）"; else echo "电脑没有回应（可能已关机，也可能防火墙拦截了 ping）"; fi
+  exit 0
+fi
+
+case "${1:-}" in
+  short) MS=300 ;;
+  force) MS=6000 ;;
+  pulse) MS=${2:-} ;;
+  stop|ping) MS= ;;
+  *) echo "usage" >&2; exit 1 ;;
+esac
+
+case "$MODE" in
+  noserial) echo "找不到串口 /dev/ttyACM0，请检查 Uno 是否接好" >&2; exit 1 ;;
+  nouno) echo "Uno 没有响应，检查接线、串口和固件" >&2; exit 1 ;;
+esac
+
+if [ "$1" = ping ]; then echo "Uno 正常（PONG）"; exit 0; fi
+if [ "$MODE" = unoerr ]; then echo "ERR BAD"; exit 1; fi
+if [ "$1" = stop ]; then echo "OK STOP"; exit 0; fi
+
+# 真实脚本：一行 OK 都没收到才报「没有收到 Uno 的确认」
+if [ "$MODE" = noack ]; then echo "没有收到 Uno 的确认" >&2; exit 1; fi
+echo "OK PULSE $MS"
+[ "${FAKE_PCPOWER_SLEEP:-0}" = 1 ] && sleep "$(awk "BEGIN{print $MS/1000}")"
+if [ "$MS" -ge 4000 ]; then set_state off
+elif [ "$(state)" = on ]; then set_state off
+else set_state on
+fi
+echo "DONE"
+exit 0

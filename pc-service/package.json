@@ -1,0 +1,15 @@
+{
+  "name": "pc-service",
+  "version": "1.0.0",
+  "private": true,
+  "description": "pc.yusteven.com — remote PC power button via pcpower (Arduino Uno relay)",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js",
+    "dev": "node dev.js",
+    "test": "node --test"
+  },
+  "engines": {
+    "node": ">=22"
+  }
+}

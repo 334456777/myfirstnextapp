@@ -8,7 +8,8 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 1. **主页**（www.yusteven.com）：`www/index.html` 单文件静态页，nginx 直接提供，无后端
 2. **pay-service**（pay.yusteven.com）：独立的月度预算账单服务，详见 `pay-service/CLAUDE.md`（在该目录工作时自动加载；注意其页面是刻意的单文件 `index.html` 设计，勿拆分）
-3. **监控仪表板（已下线）**：`nextjs-app/` 前端 + `backend/` 两个 Express 服务，2026-11-27 起停止运行，代码保留备查
+3. **pc-service**（pc.yusteven.com）：远程按电脑电源键（调用 `/usr/local/bin/pcpower` → Uno 继电器），零依赖 Node 服务，端口 3004，详见 `pc-service/CLAUDE.md`。**绝不要运行真实的 `pcpower`**（任何子命令都不行），测试和开发一律用 `pc-service/test/fixtures/fake-pcpower`
+4. **监控仪表板（已下线）**：`nextjs-app/` 前端 + `backend/` 两个 Express 服务，2026-11-27 起停止运行，代码保留备查
 
 各服务独立端口、独立部署，互不依赖。
 
@@ -99,5 +100,8 @@ npm run lint   # eslint
 - 配置不在仓库中：`/etc/nginx/sites-available/yusteven.com`（软链到 sites-enabled）。处理 HTTP→HTTPS 跳转、裸域→www 跳转；www 443 块 `root /var/www/html/www`，`try_files $uri $uri/ =404` 直接提供静态页
 - **主站 www.yusteven.com**：Cloudflare 回源走 443（Full SSL，源站用 Cloudflare Origin 证书 `/etc/nginx/ssl/cloudflare.pem`）
 - **缓存**：nginx 只给 2xx/3xx 加 `Cache-Control: public, max-age=600`（404 不加），仅作用于浏览器。刻意不配 Cloudflare Cache Rule，HTML 不走边缘缓存（`cf-cache-status: DYNAMIC`），Cloudflare 每次回源
-- **pay.yusteven.com**：Cloudflare **Full SSL + Zero Trust Access**（pay 走 Access 鉴权）
+- **Zero Trust Access**：团队域 `fftty.cloudflareaccess.com`，用 GitHub 登录，只有站长一个人能登录（所以不需要服务端邮箱白名单）。源站 443 对公网开放、Cloudflare 直连源站（非 tunnel），知道源站 IP 就能绕过 Access，所以**每个 Access 后面的服务都要在源站自己校验 Access JWT**，不能只靠边缘鉴权。校验代码 `lib/access.js` 在 pay-service 和 pc-service 里各一份、内容相同，改一处要同步另一处。务必检查 `type === 'app'`（登录跳转 URL 里那个公开的 `type: "meta"` 令牌签名和 aud 都对）
+- **pay.yusteven.com**：Full SSL + Access，nginx 反代 `127.0.0.1:3003`，AUD 写在 `pay-service/ecosystem.config.js`
+- **pc.yusteven.com**：Full SSL + Access，nginx 反代 `127.0.0.1:3004`（`/etc/nginx/sites-available/pc.yusteven.com`），AUD 填在 `pc-service/.env`。访问者城市/坐标来自 Cloudflare Managed Transform「Add visitor location headers」（已开启）
+- AUD 不是机密：未登录访问时登录跳转 URL 里的 `kid=` 就是它
 - Cloudflare Speed Brain 可能在空闲后预加载路由器固件页，如遇 `/cgi-bin/cgi?req=twz` 跳转，在 Cloudflare 仪表板禁用 Speed Brain（nginx 已对 `/cgi-bin/` 返回 403）
