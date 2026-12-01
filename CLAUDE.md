@@ -24,7 +24,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 - **刻意的单文件设计**：HTML + 内联 CSS + 内联 SVG 图标（含 favicon data URI）+ 一段内联 JS（仅用于标题变幻），无外部资源，勿拆分或引入构建工具（`tools/title-morph/` 只是离线生成器，不参与部署）
 - 内容是外部链接列表（沿用原仪表板侧边栏 `sidebarLinks`）：落差扑克牌占卜 / 核反应堆模拟器 / 文件分享 / 月度账单 / GitHub / PowerPC，`target=_blank` 新标签打开
 - 风格延续原仪表板：暖灰 off-white、terracotta 强调色、1.5px 单线条图标，`prefers-color-scheme` 自动深色
-- **标题字体变幻**：`<h1>` 内每款字体一层同文字 `<span>`，叠在同一 grid 格、基线对齐；每次打开页面随机一款作为初始字体，之后脚本每 2.5s 随机换一款（不与最近 2 款重复：相邻和隔一个都不重复，如 3-4-3 不允许；配置 `AVOID_RECENT`），字形轮廓逐帧插值成下一款（无模糊）。启用 JS 后标题**始终由 SVG 绘制**——静止和变形用同一套多边形（每条轮廓 256 点，自写折线采样，8 款共约 5ms），衔接逐点连续；勿改回「静止显示文字、变形时切 SVG」，两种渲染有亚像素差异，起止会跳。文字层透明，只负责撑布局和读屏（首层，其余 `aria-hidden`），无 JS 时固定显示首款字体的真实文字；`prefers-reduced-motion` 下直接切换、不变形
+- **标题字体变幻**：`<h1>` 内每款字体一层同文字 `<span>`，叠在同一 grid 格、基线对齐；每次打开页面随机一款作为初始字体，之后脚本每 2.5s 随机换一款（不与最近 2 款重复：相邻和隔一个都不重复，如 3-4-3 不允许；配置 `AVOID_RECENT`），字形轮廓逐帧插值成下一款（无模糊）。启用 JS 后标题**始终由 SVG 绘制**——静止和变形用同一套多边形（每条轮廓 256 点，自写折线采样，16 款共约 6ms），衔接逐点连续；勿改回「静止显示文字、变形时切 SVG」，两种渲染有亚像素差异，起止会跳。文字层透明，只负责撑布局和读屏（首层，其余 `aria-hidden`），无 JS 时固定显示首款字体的真实文字；`prefers-reduced-motion` 下直接切换、不变形
   - 字体是**只含标题字符的子集** woff2（每款 1–5 KB），字形轮廓（已合并重叠）也内嵌在脚本里
   - **这部分由 `tools/title-morph/generate.py` 生成**，页面里用 `title-morph:{css,html,js}:begin/end` 标记包住，**勿手改**。换字体 / 调字号 / 改标题文字 / 改节奏：编辑 `generate.py` 顶部配置（变形逻辑在 `morph.js`），然后在仓库根目录运行 `uv run tools/title-morph/generate.py`（依赖按脚本内 PEP 723 元数据自动安装；需联网访问 Google Fonts；`--dry-run` 只打印统计不写文件）。pai 上 uv 在 `~/.local/bin/uv`
   - 字体须为 Google Fonts 上的家族，且子集为静态实例（脚本会检查）；加新字体后对比一下视觉大小，必要时调配置里的 size 校正

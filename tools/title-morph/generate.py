@@ -55,6 +55,14 @@ FONTS = [
     ("unbounded", "Unbounded",          600, False, 0.84),
     ("pixel",     "Pixelify Sans",      500, False, 1.00),
     ("fraktur",   "UnifrakturMaguntia", 400, False, 1.10),
+    ("fatface",   "Abril Fatface",      400, False, 1.00),
+    ("brush",     "Pacifico",           400, False, 1.00),
+    ("condensed", "Oswald",             600, False, 0.92),
+    ("scifi",     "Orbitron",           700, False, 0.90),
+    ("slab",      "Alfa Slab One",      400, False, 0.93),
+    ("retro",     "Righteous",          400, False, 1.00),
+    ("typewriter", "Courier Prime",     700, False, 1.00),
+    ("rounded",   "Fredoka",            600, False, 1.00),
 ]
 # ────────────────────────────────────────────────────────
 
