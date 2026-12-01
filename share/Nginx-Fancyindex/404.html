@@ -1,0 +1,144 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="color-scheme" content="light dark">
+<meta name="robots" content="noindex, nofollow">
+<title>404 · files.yusteven.com</title>
+<script>
+(function () {
+  try {
+    var t = localStorage.getItem('ci-theme');
+    if (!t) t = (window.matchMedia && matchMedia('(prefers-color-scheme: dark)').matches) ? 'dark' : 'light';
+    document.documentElement.dataset.theme = t;
+  } catch (e) {}
+})();
+</script>
+<style>
+* { box-sizing: border-box; }
+:root {
+  --bg: #FAF9F5;
+  --surface: #FFFFFF;
+  --text: #34332C;
+  --muted: #8B897D;
+  --faint: #C7C4B6;
+  --border: #E7E4D9;
+  --accent: #BE5B37;
+  --accent-strong: #A64C2C;
+  --accent-soft: rgba(190, 91, 55, 0.10);
+  --shadow: 0 1px 2px rgba(64, 58, 42, .05), 0 10px 28px rgba(64, 58, 42, .07);
+  --serif: "Tiempos Text", ui-serif, Georgia, "Noto Serif SC", "Songti SC", "SimSun", serif;
+  --sans: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Hiragino Sans GB", "Noto Sans SC", "Microsoft YaHei", sans-serif;
+  --mono: ui-monospace, "SF Mono", SFMono-Regular, Menlo, Consolas, monospace;
+}
+html[data-theme="dark"] {
+  --bg: #262624;
+  --surface: #2F2F2D;
+  --text: #ECEAE1;
+  --muted: #A3A094;
+  --faint: #6C6A60;
+  --border: #3B3B37;
+  --accent: #D97757;
+  --accent-strong: #E28A6D;
+  --accent-soft: rgba(217, 119, 87, 0.14);
+  --shadow: 0 1px 2px rgba(0, 0, 0, .35), 0 10px 28px rgba(0, 0, 0, .28);
+}
+body {
+  margin: 0;
+  min-height: 100vh;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--bg);
+  color: var(--text);
+  font: 15px/1.6 var(--sans);
+  padding: 24px;
+}
+.card { max-width: 460px; width: 100%; text-align: center; }
+.spark { color: var(--accent); margin-bottom: 6px; }
+.spark svg { width: 30px; height: 30px; }
+h1 {
+  font-family: var(--serif);
+  font-size: 84px;
+  font-weight: 500;
+  letter-spacing: .02em;
+  line-height: 1.1;
+  margin: 0 0 6px;
+}
+p.msg { color: var(--muted); margin: 0 0 14px; }
+.path {
+  display: inline-block;
+  max-width: 100%;
+  overflow-wrap: anywhere;
+  font-family: var(--mono);
+  font-size: 12.5px;
+  color: var(--muted);
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  padding: 7px 12px;
+  margin-bottom: 26px;
+}
+.btns { display: flex; justify-content: center; gap: 10px; flex-wrap: wrap; }
+.btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--surface);
+  color: var(--text);
+  font: 14px var(--sans);
+  text-decoration: none;
+  padding: 9px 16px;
+  cursor: pointer;
+  box-shadow: var(--shadow);
+  transition: border-color .15s, color .15s;
+}
+.btn:hover { border-color: var(--accent); color: var(--accent-strong); }
+.btn.primary { background: var(--accent); border-color: var(--accent); color: #FAF9F5; }
+.btn.primary:hover { background: var(--accent-strong); border-color: var(--accent-strong); color: #FAF9F5; }
+.btn svg { width: 15px; height: 15px; }
+footer {
+  margin-top: 34px;
+  font-family: var(--serif);
+  font-style: italic;
+  font-size: 12.5px;
+  color: var(--faint);
+}
+</style>
+</head>
+<body>
+<div class="card">
+  <div class="spark">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M12 2.5v19M2.5 12h19M5.3 5.3l13.4 13.4M18.7 5.3L5.3 18.7"/></svg>
+  </div>
+  <h1>404</h1>
+  <p class="msg">这个文件或目录不存在,可能已被移动或删除。</p>
+  <div class="path" id="path" hidden></div>
+  <div class="btns">
+    <a class="btn primary" href="/">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3.5 10.8L12 3.5l8.5 7.3"/><path d="M5.5 9.8V20h13V9.8"/></svg>
+      回到根目录
+    </a>
+    <button class="btn" type="button" onclick="history.length > 1 ? history.back() : location.assign('/')">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 12H5"/><path d="M12 19l-7-7 7-7"/></svg>
+      返回上一页
+    </button>
+  </div>
+  <footer>files.yusteven.com</footer>
+</div>
+<script>
+(function () {
+  var el = document.getElementById('path');
+  var p = location.pathname;
+  if (p && p !== '/Nginx-Fancyindex/404.html') {
+    try { p = decodeURIComponent(p); } catch (e) {}
+    el.textContent = p;
+    el.hidden = false;
+  }
+})();
+</script>
+</body>
+</html>

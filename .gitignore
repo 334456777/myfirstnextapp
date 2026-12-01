@@ -51,5 +51,6 @@ pnpm-debug.log*
 # --- HTTPS 证书相关 (安全) ---
 .well-known/
 
-# share files
-share/
+# 文件分享站（files.yusteven.com）：分享的文件不入库，目录页模板入库
+share/*
+!share/Nginx-Fancyindex/
