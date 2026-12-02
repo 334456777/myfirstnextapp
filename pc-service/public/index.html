@@ -1062,7 +1062,7 @@
   // 结果只用按钮颜色表达（通过绿、失败红），UNO_HOLD_MS 后渐变回原样；详细结果在操作记录里。
   // 回原样时先切到 fade（慢过渡），渐变完再去掉，平时的悬停过渡不受影响
   const UNO_TITLE = ui.uno.title;
-  const UNO_HOLD_MS = { ok: 1500, bad: 3000 };
+  const UNO_HOLD_MS = { ok: 5000, bad: 10000 };
   const UNO_FADE_MS = 1600;      // 与 CSS .btn.uno[data-result="fade"] 的过渡时长一致
   let unoTimer = 0;
   function unoShow(kind, text) {
