@@ -284,10 +284,15 @@
   @keyframes shine-ltr { from { background-position: 100% 0; } to { background-position: 0% 0; } }
   @keyframes shine-rtl { from { background-position: 0% 0; } to { background-position: 100% 0; } }
 
-  /* Uno 测试按钮：平时没有指示；点了之后图标闪（测试中），通过整个按钮渐变成绿、失败变红，停一会儿再渐变回原样 */
+  /* Uno 测试按钮：平时没有指示；点了之后图标闪（测试中），通过整个按钮渐变成绿、失败变红，停一会儿再渐变回原样。
+     亮起 0.3 秒；回原样比亮起慢（fade：1.6 秒 ease-in-out，同新增记录最后一次闪烁的淡出），
+     只在回原样的这一段用慢过渡，平时悬停变边框色还是快的。时长与 JS 的 UNO_FADE_MS 一致 */
   .btn.uno {
     flex: none; gap: 6px; padding-left: 10px; padding-right: 12px; color: var(--muted);
     transition: background-color .3s ease, border-color .3s ease, color .3s ease, box-shadow .15s, opacity .15s;
+  }
+  .btn.uno[data-result="fade"] {
+    transition: background-color 1.6s ease-in-out, border-color 1.6s ease-in-out, color 1.6s ease-in-out, box-shadow .15s, opacity .15s;
   }
   .btn.uno svg.i { width: 16px; height: 16px; }
   .btn.uno[data-result="busy"] svg.i { animation: blink 1s ease-in-out infinite; }
@@ -1054,9 +1059,11 @@
   window.addEventListener('resize', () => { if (armed) armedRow().slider.draw(); });
 
   // ── Uno 测试 ─────────────────────────────────────────────────────────────
-  // 结果只用按钮颜色表达（通过绿、失败红），UNO_HOLD_MS 后渐变回原样；详细结果在操作记录里
+  // 结果只用按钮颜色表达（通过绿、失败红），UNO_HOLD_MS 后渐变回原样；详细结果在操作记录里。
+  // 回原样时先切到 fade（慢过渡），渐变完再去掉，平时的悬停过渡不受影响
   const UNO_TITLE = ui.uno.title;
   const UNO_HOLD_MS = { ok: 1500, bad: 3000 };
+  const UNO_FADE_MS = 1600;      // 与 CSS .btn.uno[data-result="fade"] 的过渡时长一致
   let unoTimer = 0;
   function unoShow(kind, text) {
     clearTimeout(unoTimer);
@@ -1065,8 +1072,9 @@
     ui.uno.title = text ? `Uno：${text}` : UNO_TITLE;
     if (UNO_HOLD_MS[kind]) {
       unoTimer = setTimeout(() => {
-        delete ui.uno.dataset.result;
+        ui.uno.dataset.result = 'fade';
         ui.uno.title = UNO_TITLE;
+        unoTimer = setTimeout(() => { delete ui.uno.dataset.result; }, UNO_FADE_MS);
       }, UNO_HOLD_MS[kind]);
     }
   }
