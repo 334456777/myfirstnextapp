@@ -454,7 +454,7 @@
       <div id="act-power" class="act act-power" data-dir="ltr">
         <div id="slide-power" class="track" aria-hidden="true"><span class="s-text"><span class="shine"></span></span></div>
         <button id="btn-power" class="btn power" type="button" disabled aria-expanded="false">
-          <span class="lbl when-idle"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v8"/><path d="M7.05 6.05a7 7 0 1 0 9.9 0"/></svg><span id="power-label"></span><span id="power-cd" class="cd-pill" hidden></span></span>
+          <span class="lbl when-idle"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v8"/><path d="M7.05 6.05a7 7 0 1 0 9.9 0"/></svg><span id="power-label">关机</span><span id="power-cd" class="cd-pill" hidden></span></span>
           <svg class="i when-armed" viewBox="0 0 24 24" aria-hidden="true"><path d="m9 6 6 6-6 6"/></svg>
           <span id="power-cdbar" class="cd-bar" aria-hidden="true"></span>
         </button>
@@ -1232,9 +1232,9 @@
       on: `等电脑上线，上线后或${sec}后可再按`,
       off: `刚关机，${sec}后可再按`,
     }[snap.cooldownKind] || `刚按过电源键，${sec}后可再按`) : '';
-    // 还没拿到电脑状态（刚打开页面、等第一次 ping）时只显示电源图标，不显示文字；
+    // 还没拿到电脑状态（刚打开页面、等第一次 ping，按钮还是灰的）时先显示「关机」，和强制关机一样有字；
     // 拿到状态后：在线 = 关机，无响应 = 开机，ping 出错（状态未知）= 短按电源键（开着会关、关着会开）
-    setText(ui.powerLabel, snap ? pressLabel('short', st) : '');
+    setText(ui.powerLabel, snap ? pressLabel('short', st) : '关机');
     for (const [btn, pill, bar] of [[ui.power, ui.powerCd, ui.powerCdBar], [ui.force, ui.forceCd, ui.forceCdBar]]) {
       setText(pill, sec);
       pill.hidden = !sec;
