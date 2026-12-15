@@ -19,6 +19,29 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ---
 
+## 站点 ↔ 文件对照
+
+nginx 配置是 `/etc/nginx/sites-available/<域名>`（软链到 sites-enabled，不入库）。要改某个网页，按下表找文件：
+
+| 域名 | nginx 怎么提供 | 要改的文件 | 改完怎么生效 |
+|---|---|---|---|
+| www.yusteven.com（裸域 301 到这） | 静态，`root /var/www/html/www` | `www/index.html`（标题变幻那段由 `tools/title-morph/` 生成） | 立即（浏览器缓存最多 10 分钟） |
+| pay.yusteven.com | 反代 `127.0.0.1:3003`（pm2 `pay-service`） | 页面 `pay-service/public/index.html`；后端 `pay-service/server.js`、`lib/` | 页面每次请求都重新读，立即生效；后端要 `pm2 restart pay-service` |
+| pc.yusteven.com | 反代 `127.0.0.1:3004`（pm2 `pc-service`） | 页面 `pc-service/public/index.html`；后端 `pc-service/server.js`、`lib/` | 页面只在启动时读一次，改什么都要 `pm2 restart pc-service` |
+| files.yusteven.com | `alias /var/www/html/share/` + fancyindex 目录列表，Basic Auth（`/etc/nginx/.htpasswd`） | 目录页模板 `share/Nginx-Fancyindex/{header,footer,404}.html`；分享的文件直接放 `share/`（不入库） | 立即 |
+
+以下站点的文件**不在本仓库**：
+
+| 域名 | 提供方式 / 文件位置 |
+|---|---|
+| cards.yusteven.com（落差扑克牌占卜） | 静态 `/home/yusteven/cards-web/dist`（Astro 构建产物，源码不在这台机器上） |
+| live.yusteven.com（Owncast 直播） | 反代 Windows `10.0.1.3:8081`；首页抢先显示和离线页是静态 `/var/www/live-offline/index.html` |
+| bark.yusteven.com | 反代 bark-server `:7777` |
+| bot.yusteven.com | 反代 `127.0.0.1:7878`（docker `telegrambot-chatgpt-telegram-workers`） |
+| 其他 Host | `00-default` 直接 444 断开（`sites-available/default` 是旧配置，未启用） |
+
+---
+
 ## 主页（`www/`）
 
 - **刻意的单文件设计**：HTML + 内联 CSS + 内联 SVG 图标（含 favicon data URI）+ 一段内联 JS（仅用于标题变幻），无外部资源，勿拆分或引入构建工具（`tools/title-morph/` 只是离线生成器，不参与部署）
