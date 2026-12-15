@@ -42,6 +42,19 @@ nginx 配置是 `/etc/nginx/sites-available/<域名>`（软链到 sites-enabled�
 
 ---
 
+## 暂存的补丁（`/home/yusteven/patches/`，不入库）
+
+cards.yusteven.com 的「卦例」功能（2026-12-15 做完，决定暂不上线）：站长上传抽牌记录（三张牌的照片、按抽到顺序选站内的三张牌、起卦时间、问题、隐藏牌、解到的百分比、解牌），所有人可读，牌可点开跳到单卡页。存成两个 `git format-patch` 补丁，要用时 `git am` 打上。**平时不要主动提起这两个补丁**；只有站长提的需求可能用得上时，才去查看补丁内容再决定要不要用。
+
+| 文件 | 打到哪个仓库 | 内容 |
+|---|---|---|
+| `cards-service.patch` | 本仓库（基于 `ce79ee3`） | 后端 `cards-service/`：零依赖 Node，端口 3005，`/api/` 公开只读、`/admin/api/` 站长写接口（源站校验 Access JWT），照片服务端去掉 Exif/GPS；附 nginx 配置片段；外加本文件里关于它的几行 |
+| `cards-web-cases.patch` | GitHub `334456777/cards-web`（基于 `e7528c6`） | 页面：`/cases` 公开列表、`/admin/cases` 记卦 / 改卦 / 删卦表单，导航 / 页脚 / 首页入口，重裁的子集字体 |
+
+打上后还要：`cd cards-service && pm2 start ecosystem.config.js && pm2 save`；按 `cards-service/CLAUDE.md` 末尾的片段改 cards.yusteven.com 的 nginx；重新建一个 Cloudflare Access 应用保护 `cards.yusteven.com/admin/*`（Path 填 `admin/*`，策略同 pay/pc），把它的 AUD 换进 `cards-service/ecosystem.config.js`（补丁里那个 AUD 对应的应用已删）；cards-web 照常走 CI 构建 + 部署。
+
+---
+
 ## 主页（`www/`）
 
 - **刻意的单文件设计**：HTML + 内联 CSS + 内联 SVG 图标（含 favicon data URI）+ 一段内联 JS（仅用于标题变幻），无外部资源，勿拆分或引入构建工具（`tools/title-morph/` 只是离线生成器，不参与部署）
