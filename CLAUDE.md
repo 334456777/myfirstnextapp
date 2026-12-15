@@ -34,7 +34,7 @@ nginx 配置是 `/etc/nginx/sites-available/<域名>`（软链到 sites-enabled�
 
 | 域名 | 提供方式 / 文件位置 |
 |---|---|
-| cards.yusteven.com（落差扑克牌占卜） | 静态 `/home/yusteven/cards-web/dist`（Astro 构建产物，源码不在这台机器上） |
+| cards.yusteven.com（落差扑克牌占卜） | 静态 `/home/yusteven/cards-web/dist`（Astro 构建产物）；源码检出在 `/home/yusteven/cards-web-src`（GitHub `334456777/cards-web`，改之前先 `git pull`），构建与部署见该仓库的 CLAUDE.md |
 | live.yusteven.com（Owncast 直播） | 反代 Windows `10.0.1.3:8081`；首页抢先显示和离线页是静态 `/var/www/live-offline/index.html` |
 | bark.yusteven.com | 反代 bark-server `:7777` |
 | bot.yusteven.com | 反代 `127.0.0.1:7878`（docker `telegrambot-chatgpt-telegram-workers`） |
