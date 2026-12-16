@@ -35,6 +35,7 @@ nginx 配置是 `/etc/nginx/sites-available/<域名>`（软链到 sites-enabled�
 | 域名 | 提供方式 / 文件位置 |
 |---|---|
 | cards.yusteven.com（落差扑克牌占卜） | 静态 `/home/yusteven/cards-web/dist`（Astro 构建产物）；源码检出在 `/home/yusteven/cards-web-src`（GitHub `334456777/cards-web`，改之前先 `git pull`），构建与部署见该仓库的 CLAUDE.md |
+| games.yusteven.com（疆域争霸，OpenFront 非官方修改版） | `/openfrontio/` 反代 pm2 `openfrontio`（主服务器 `:3000`，工作进程 `:3001`/`:3002`），其他路径 302 到 `/openfrontio/`；部署目录 `/home/yusteven/games/openfrontio`（`app` → `releases/<提交号>`），源码 GitHub `334456777/OpenFrontIO` 的 `self-hosted` 分支，在 Windows 上构建、用 `deploy/self-hosted/deploy.sh` 部署，详见部署目录的 `README.md` |
 | live.yusteven.com（Owncast 直播） | 反代 Windows `10.0.1.3:8081`；首页抢先显示和离线页是静态 `/var/www/live-offline/index.html` |
 | bark.yusteven.com | 反代 bark-server `:7777` |
 | bot.yusteven.com | 反代 `127.0.0.1:7878`（docker `telegrambot-chatgpt-telegram-workers`） |
