@@ -32,7 +32,10 @@ import re
 import sys
 import urllib.parse
 import urllib.request
+from concurrent.futures import ThreadPoolExecutor
 
+from fontTools.pens.areaPen import AreaPen
+from fontTools.pens.perimeterPen import PerimeterPen
 from fontTools.pens.svgPathPen import SVGPathPen
 from fontTools.pens.transformPen import TransformPen
 from fontTools.ttLib import TTFont
@@ -44,16 +47,15 @@ ACCENT = "."         # 末尾强调色部分（.dot，terracotta）；可为空
 H1_PX = 32           # 与页面 h1 字号一致
 INTERVAL_MS = 2500   # 换字体间隔
 MORPH_MS = 1000      # 其中变形耗时
-AVOID_RECENT = 2     # 下一款不与最近 N 款重复（含当前）：1 = 仅相邻不重复，2 = 隔一个也不重复（禁止 3-4-3）
 FONTS = [
     # (key, Google Fonts 家族名, 字重, 斜体, 视觉大小校正 em) —— 有 JS 时每次打开随机一款；第一款是无 JS 时显示的字体
     ("serif",     "Source Serif 4",     600, False, 1.00),
     ("playfair",  "Playfair Display",   700, True,  1.00),
-    ("grotesk",   "Space Grotesk",      600, False, 1.00),
-    ("mono",      "JetBrains Mono",     600, False, 1.00),
+    ("grotesk",   "Space Grotesk",      400, False, 1.00),
+    ("mono",      "JetBrains Mono",     400, False, 1.00),
     ("caveat",    "Caveat",             600, False, 1.22),
     ("unbounded", "Unbounded",          300, False, 0.84),
-    ("pixel",     "Pixelify Sans",      500, False, 1.00),
+    ("pixel",     "Pixelify Sans",      400, False, 1.00),
     ("fraktur",   "UnifrakturMaguntia", 400, False, 1.10),
     ("didone",    "Bodoni Moda",        500, False, 1.00),
     ("brush",     "Satisfy",            400, False, 1.10),
@@ -63,6 +65,25 @@ FONTS = [
     ("retro",     "Comfortaa",          500, False, 0.95),
     ("typewriter", "Courier Prime",     400, False, 1.00),
     ("rounded",   "Fredoka",            400, False, 1.00),
+    ("dancing",   "Dancing Script",       500, False, 1.40),
+    ("kaushan",   "Kaushan Script",       400, False, 1.00),
+    ("sacramento","Sacramento",           400, False, 1.40),
+    ("pen",       "Nothing You Could Do", 400, False, 1.10),
+    ("yellowtail","Yellowtail",           400, False, 1.15),
+    ("cookie",    "Cookie",               400, False, 1.24),
+    ("aurore",    "La Belle Aurore",      400, False, 1.30),
+    ("architect", "Architects Daughter",  400, False, 1.03),
+    ("reenie",    "Reenie Beanie",        400, False, 1.24),
+    ("neon",      "Warnes",               400, False, 0.90),
+    ("terminal",  "VT323",                400, False, 1.14),
+    ("uncial",    "Uncial Antiqua",       400, False, 0.93),
+    ("macondo",   "Macondo",              400, False, 1.03),
+    ("jacquard",  "Jacquard 24",          400, False, 1.15),
+    ("eagle",     "Eagle Lake",           400, False, 0.94),
+    ("elsie",     "Elsie",                400, False, 1.00),
+    ("iceland",   "Iceland",              400, False, 1.26),
+    ("wideslab",  "Stint Ultra Expanded", 400, False, 1.00),
+    ("garamond",  "Cormorant Garamond",   600, True,  1.14),
 ]
 # ────────────────────────────────────────────────────────
 
@@ -96,8 +117,9 @@ def num(x: float) -> str:
     return "0" if s in ("", "-0") else s
 
 
-def outlines(data: bytes, size: float, family: str) -> dict:
-    """每个字符的轮廓：px 单位、y 向下、原点为基线上的笔位；先合并重叠轮廓，变形配对才干净。"""
+def outlines(data: bytes, size: float, family: str) -> tuple:
+    """每个字符的轮廓：px 单位、y 向下、原点为基线上的笔位；先合并重叠轮廓，变形配对才干净。
+    另返回标题正文的平均笔画粗细（px）= 2 × 轮廓面积 ÷ 周长，选字体时参考。"""
     f = TTFont(io.BytesIO(data))
     if "fvar" in f:
         sys.exit(f"{family}: 子集是可变字体，轮廓与浏览器渲染的字重可能不一致，需要先实例化")
@@ -111,7 +133,13 @@ def outlines(data: bytes, size: float, family: str) -> dict:
         pen = SVGPathPen(gs, ntos=num)
         gs[cmap[ord(ch)]].draw(TransformPen(pen, (scale, 0, 0, -scale, 0, 0)))
         out[ch] = pen.getCommands()
-    return out
+    area = perim = 0
+    for ch in TITLE:
+        a, p = AreaPen(gs), PerimeterPen(gs)
+        gs[cmap[ord(ch)]].draw(a)
+        gs[cmap[ord(ch)]].draw(p)
+        area, perim = area + abs(a.value), perim + p.value
+    return out, 2 * area / perim * scale
 
 
 def build(fonts: list) -> dict:
@@ -121,7 +149,7 @@ def build(fonts: list) -> dict:
         st = "italic" if it else "normal"
         faces.append(f"  @font-face {{ font-family: '{fam}'; font-style: {st}; font-weight: {wt}; font-display: block;\n"
                      f"    src: url(data:font/woff2;base64,{base64.b64encode(data).decode()}) format('woff2'); }}")
-        size_css = "" if size == 1 else f" font-size: {size:g}em;"
+        size_css = "" if size == 1 else f" font-size: {size:g}em; line-height: {1.2 / size:.3f};"  # 行高随字号反向缩放，放大的字体不撑高标题
         layers.append(f"  .f-{key} {{ font-family: '{fam}'; font-weight: {wt}; font-style: {st};{size_css} }}")
     css = "\n".join(faces + [
         "  h1 { position: relative; display: grid; justify-items: start; align-items: baseline; }",
@@ -154,7 +182,6 @@ def build(fonts: list) -> dict:
         "__MORPH__": str(MORPH_MS),
         "__HOLD__": str(INTERVAL_MS - MORPH_MS),
         "__INTERVAL_S__": f"{INTERVAL_MS / 1000:g}",
-        "__AVOID__": str(AVOID_RECENT),
     }.items():
         if ph not in js:
             sys.exit(f"morph.js 中缺少占位符 {ph}")
@@ -164,7 +191,8 @@ def build(fonts: list) -> dict:
 
 def splice(page: str, blocks: dict) -> str:
     for name, content in blocks.items():
-        pat = re.compile(rf"([^\n]*title-morph:{name}:begin[^\n]*\n).*?([^\n]*title-morph:{name}:end)", re.S)
+        # 两处 ^ 不能省：字形数据单行上百 KB，不锚定行首会逐字符回溯，耗时按行长平方增长
+        pat = re.compile(rf"(^[^\n]*title-morph:{name}:begin[^\n]*\n).*?(^[^\n]*title-morph:{name}:end)", re.S | re.M)
         if len(pat.findall(page)) != 1:
             sys.exit(f"页面中未找到唯一的 title-morph:{name}:begin / end 标记")
         page = pat.sub(lambda m: m.group(1) + content + m.group(2), page)
@@ -178,16 +206,17 @@ def main() -> None:
     args = ap.parse_args()
     if INTERVAL_MS <= MORPH_MS:
         sys.exit("INTERVAL_MS 必须大于 MORPH_MS")
-    if not 1 <= AVOID_RECENT < len(FONTS):
-        sys.exit("AVOID_RECENT 必须在 1 到 字体数-1 之间")
+    if len(FONTS) < 2:
+        sys.exit("FONTS 至少要有 2 款")
 
     fonts = []
-    for key, fam, wt, it, size in FONTS:
-        data = fetch_subset(fam, wt, it)
-        glyphs = outlines(data, size, fam)
+    with ThreadPoolExecutor(6) as pool:
+        subsets = list(pool.map(lambda f: fetch_subset(*f[1:4]), FONTS))
+    for (key, fam, wt, it, size), data in zip(FONTS, subsets):
+        glyphs, stem = outlines(data, size, fam)
         fonts.append((key, fam, wt, it, size, data, glyphs))
         contours = " ".join(f"{c}:{d.count('M')}" for c, d in glyphs.items())
-        print(f"  {key:10} woff2 {len(data):5,} B  轮廓 {sum(map(len, glyphs.values())):5,} 字符  {contours}")
+        print(f"  {key:10} 粗细 {stem:.2f}px  woff2 {len(data):5,} B  轮廓 {sum(map(len, glyphs.values())):5,} 字符  {contours}")
 
     blocks = build(fonts)
     page_path = pathlib.Path(args.page)

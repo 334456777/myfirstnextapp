@@ -1,4 +1,4 @@
-// 标题字体变幻（由 tools/title-morph/generate.py 生成，勿手改）：打开时随机一款，之后每 __INTERVAL_S__s 随机换一款（不与最近 __AVOID__ 款重复），
+// 标题字体变幻（由 tools/title-morph/generate.py 生成，勿手改）：打开时随机一款，之后每 __INTERVAL_S__s 换一款（洗牌顺序：全部播完一轮再重洗），
 // 字形轮廓直接插值变形、无模糊。
 // 启用后标题**始终**由同一个 SVG 引擎绘制（静止与变形用同一套多边形，衔接完全连续、不会跳）；
 // 文字层改为透明，只负责撑出布局（各款字体叠放取最大尺寸）、供读屏软件读取（首层）。无 JS 时仍显示首款字体的真实文字。
@@ -154,17 +154,25 @@
   };
   const ease = t => t < .5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2;
 
-  // 每次打开页面随机一款作为初始字体（无 JS 时才固定显示首层）
-  let cur = Math.floor(Math.random() * layers.length);
-  // 最近显示过的 AVOID 款（含当前，最新在末尾）不参与抽取：AVOID=2 时相邻和隔一个都不重复（不会出现 3-4-3）
-  const AVOID = __AVOID__, recent = [cur];
-  const pick = () => { const pool = layers.map((_, i) => i).filter(i => !recent.includes(i)); return pool[Math.floor(Math.random() * pool.length)]; };
-  const shown = i => { recent.push(i); if (recent.length > AVOID) recent.shift(); };
+  // 播放顺序：Fisher–Yates 洗牌后逐个取出，一轮内每款恰好出现一次，取完重洗；
+  // 新一轮的第一款若与当前款相同，则与本轮最后一款对调，避免接缝处连续重复。
+  // 打开页面时的初始字体就是第一轮的第一款（无 JS 时才固定显示首层）
+  let cur, bag = [];
+  const pick = () => {
+    if (!bag.length) {
+      bag = layers.map((_, i) => i);
+      for (let i = bag.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [bag[i], bag[j]] = [bag[j], bag[i]]; }
+      const top = bag.length - 1;   // 从末尾取
+      if (bag[top] === cur) [bag[0], bag[top]] = [bag[top], bag[0]];
+    }
+    return bag.pop();
+  };
+  cur = pick();
 
   const morph = () => {
     const next = pick(), t0 = performance.now();   // 计时含规划耗时，节奏保持准确
     if (reduce.matches) {   // 减弱动态效果：不做变形，直接换
-      draw(still(next), 0); cur = next; shown(next);
+      draw(still(next), 0); cur = next;
       return setTimeout(morph, MORPH + HOLD);
     }
     const P = plan(cur, next);
@@ -172,7 +180,7 @@
       const t = Math.min(Math.max((now - t0) / MORPH, 0), 1);
       draw(P, ease(t));
       if (t < 1) return requestAnimationFrame(step);
-      cur = next; shown(next);
+      cur = next;
       setTimeout(morph, HOLD);
     };
     requestAnimationFrame(step);
