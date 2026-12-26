@@ -1,7 +1,7 @@
 #!/usr/bin/env -S uv run --script
 # /// script
 # requires-python = ">=3.10,<3.14"
-# dependencies = ["fonttools>=4.40", "brotli", "skia-pathops"]
+# dependencies = ["fonttools>=4.40", "brotli", "skia-pathops", "uharfbuzz", "rjsmin"]
 # ///
 """主页标题字体变幻 —— 生成 www/index.html 里三个标记区块。
 
@@ -10,11 +10,11 @@
 
 做什么：
   1. 从 Google Fonts css2 API 按 `text=` 取每款字体**只含标题字符**的子集 woff2
-  2. 合并重叠轮廓后提取每个字符的字形轮廓（SVG path，px 单位），供变形插值
+  2. 合并重叠轮廓后提取每个字符的字形轮廓，并用 HarfBuzz 排版算好每个字符的位置（含字距调整），供 SVG 绘制与变形
   3. 替换 index.html 中的标记区块：
-       /* title-morph:css:begin … */ … /* title-morph:css:end */      @font-face + 样式
-       <!-- title-morph:html:begin … --> … <!-- title-morph:html:end -->  <h1> 各字体层
-       <!-- title-morph:js:begin … -->   … <!-- title-morph:js:end -->    变形脚本（morph.js + 字形数据）
+       /* title-morph:css:begin … */ … /* title-morph:css:end */      首款字体 @font-face + 样式
+       <!-- title-morph:html:begin … --> … <!-- title-morph:html:end -->  <h1>
+       <!-- title-morph:js:begin … -->   … <!-- title-morph:js:end -->    变形脚本（morph.js 压缩后 + 字形数据）
 
 用法（仓库根目录；依赖由 uv 按上方元数据自动安装）：
   uv run tools/title-morph/generate.py                 # 改 www/index.html
@@ -34,9 +34,11 @@ import urllib.parse
 import urllib.request
 from concurrent.futures import ThreadPoolExecutor
 
+import rjsmin
+import uharfbuzz as hb
 from fontTools.pens.areaPen import AreaPen
+from fontTools.pens.basePen import AbstractPen
 from fontTools.pens.perimeterPen import PerimeterPen
-from fontTools.pens.svgPathPen import SVGPathPen
 from fontTools.pens.transformPen import TransformPen
 from fontTools.ttLib import TTFont
 from fontTools.ttLib.removeOverlaps import removeOverlaps
@@ -45,6 +47,9 @@ from fontTools.ttLib.removeOverlaps import removeOverlaps
 TITLE = "yusteven"   # 标题正文
 ACCENT = "."         # 末尾强调色部分（.dot，terracotta）；可为空
 H1_PX = 32           # 与页面 h1 字号一致
+SPACING_PX = -0.32   # 与页面 h1 的 letter-spacing 一致（-0.01em）
+BOX_PX = 46.4        # 标题框高度，以及基线到框顶的距离：所有字体共用，切换时下方内容不会移动
+BASELINE_PX = 33
 INTERVAL_MS = 2500   # 换字体间隔
 MORPH_MS = 1000      # 其中变形耗时
 FONTS = [
@@ -112,81 +117,127 @@ def fetch_subset(family: str, weight: int, italic: bool) -> bytes:
     return data
 
 
-def num(x: float) -> str:
-    s = f"{x:.1f}".rstrip("0").rstrip(".")
-    return "0" if s in ("", "-0") else s
+class CompactPen(AbstractPen):
+    """轮廓 → 紧凑字符串：坐标取 0.1px 整数并只记与上一点的差；l = 曲线上的点，q = 二次曲线控制点，连续同类省略字母，
+    z 结束一条轮廓。相邻两个 q 之间隐含一个中点（TrueType 惯例），不必写出。morph.js 的 flatten 负责解码。"""
+
+    def __init__(self) -> None:
+        self.out, self.last, self.cmd = [], (0, 0), ""
+
+    def _pt(self, cmd: str, p: tuple) -> None:
+        x, y = round(p[0] * 10), round(p[1] * 10)
+        dx, dy = x - self.last[0], y - self.last[1]
+        if cmd == self.cmd == "l" and dx == dy == 0:
+            return
+        self.out.append((cmd if cmd != self.cmd else "" if dx < 0 else " ") + f"{dx}{'' if dy < 0 else ' '}{dy}")
+        self.last, self.cmd = (x, y), cmd
+
+    def moveTo(self, p): self._pt("l", p)
+    def lineTo(self, p): self._pt("l", p)
+
+    def qCurveTo(self, *pts):
+        if pts[-1] is None:   # 整条轮廓都是控制点：从首尾控制点的中点起笔
+            a, b = pts[-2], pts[0]
+            start = ((a[0] + b[0]) / 2, (a[1] + b[1]) / 2)
+            self._pt("l", start)
+            pts = (*pts[:-1], start)
+        for p in pts[:-1]:
+            self._pt("q", p)
+        self._pt("l", pts[-1])
+
+    def curveTo(self, *pts): sys.exit("暂不支持三次曲线（CFF）字体")
+    def closePath(self): self.out.append("z"); self.cmd = ""
+    def endPath(self): self.closePath()
+    def addComponent(self, *_): sys.exit("未展开的组合字形")
+
+
+def positions(f: TTFont, scale: float) -> list:
+    """TEXT 每个字符的笔位（0.01px 整数），与浏览器排版一致：默认特性、字距调整；有 letter-spacing 时浏览器会关掉连字和上下文替换。"""
+    buf = io.BytesIO()
+    f.flavor = None
+    f.save(buf)
+    font = hb.Font(hb.Face(buf.getvalue()))
+    run = hb.Buffer()
+    run.add_str(TEXT)
+    run.guess_segment_properties()
+    hb.shape(font, run, {"liga": False, "clig": False, "calt": False})
+    if [i.cluster for i in run.glyph_infos] != list(range(len(TEXT))):
+        sys.exit("排版后字符与字形不是一一对应")
+    xs, x = [], 0.0
+    for p in run.glyph_positions:
+        xs.append(round(x * 100))
+        x += p.x_advance * scale + SPACING_PX
+    return xs
 
 
 def outlines(data: bytes, size: float, family: str) -> tuple:
-    """每个字符的轮廓：px 单位、y 向下、原点为基线上的笔位；先合并重叠轮廓，变形配对才干净。
-    另返回标题正文的平均笔画粗细（px）= 2 × 轮廓面积 ÷ 周长，选字体时参考。"""
+    """→ (字形数据, 平均笔画粗细 px, 字体对象)。字形数据 = [每个字符的笔位…, 各不同字符的轮廓以空字符串连接…]，见 build()。
+    先合并重叠轮廓，变形配对才干净。粗细 = 2 × 轮廓面积 ÷ 周长，选字体时参考。"""
     f = TTFont(io.BytesIO(data))
     if "fvar" in f:
         sys.exit(f"{family}: 子集是可变字体，轮廓与浏览器渲染的字重可能不一致，需要先实例化")
-    removeOverlaps(f)
     scale = H1_PX * size / f["head"].unitsPerEm
-    cmap, gs = f.getBestCmap(), f.getGlyphSet()
-    out = {}
-    for ch in dict.fromkeys(TEXT):
+    cmap = f.getBestCmap()
+    for ch in TEXT:
         if ord(ch) not in cmap:
             sys.exit(f"{family}: 子集缺少字符 {ch!r}")
-        pen = SVGPathPen(gs, ntos=num)
+    xs = positions(f, scale)
+    removeOverlaps(f)
+    gs = f.getGlyphSet()
+    paths = []
+    for ch in dict.fromkeys(TEXT):
+        pen = CompactPen()
         gs[cmap[ord(ch)]].draw(TransformPen(pen, (scale, 0, 0, -scale, 0, 0)))
-        out[ch] = pen.getCommands()
+        paths.append("".join(pen.out))
     area = perim = 0
     for ch in TITLE:
         a, p = AreaPen(gs), PerimeterPen(gs)
         gs[cmap[ord(ch)]].draw(a)
         gs[cmap[ord(ch)]].draw(p)
         area, perim = area + abs(a.value), perim + p.value
-    return out, 2 * area / perim * scale
+    return [xs, *paths], 2 * area / perim * scale, f
 
 
 def build(fonts: list) -> dict:
-    """fonts: [(key, family, weight, italic, size, woff2_bytes, glyphs)] → 三个区块的内容。"""
-    faces, layers = [], []
-    for key, fam, wt, it, size, data, _ in fonts:
-        st = "italic" if it else "normal"
-        faces.append(f"  @font-face {{ font-family: '{fam}'; font-style: {st}; font-weight: {wt}; font-display: block;\n"
-                     f"    src: url(data:font/woff2;base64,{base64.b64encode(data).decode()}) format('woff2'); }}")
-        size_css = "" if size == 1 else f" font-size: {size:g}em; line-height: {1.2 / size:.3f};"  # 行高随字号反向缩放，放大的字体不撑高标题
-        layers.append(f"  .f-{key} {{ font-family: '{fam}'; font-weight: {wt}; font-style: {st};{size_css} }}")
-    css = "\n".join(faces + [
-        "  h1 { position: relative; display: grid; justify-items: start; align-items: baseline; }",
-        "  h1 > span { grid-area: 1 / 1; white-space: nowrap; opacity: 0; }",
-        "  h1 > span:first-child { opacity: 1; }",
-        "  h1 > span[aria-hidden] { user-select: none; -webkit-user-select: none; }",
-        *layers,
+    """fonts: [(key, family, weight, italic, size, woff2_bytes, glyphs, ttfont)] → 三个区块的内容。
+    只内嵌首款字体（无 JS 时显示、有 JS 时透明地供读屏 / 选中）；其余字体只留轮廓。"""
+    _, fam, wt, it, size, data, _, f = fonts[0]
+    st = "italic" if it else "normal"
+    hhea, em = f["hhea"], f["head"].unitsPerEm
+    asc, desc = (round(v * H1_PX * size / em) for v in (hhea.ascent, -hhea.descent))
+    pad = BASELINE_PX - ((1.2 * H1_PX - asc - desc) / 2 + asc)   # 让真实文字的基线也落在 BASELINE_PX
+    css = "\n".join([
+        f"  @font-face {{ font-family: '{fam}'; font-style: {st}; font-weight: {wt}; font-display: block;",
+        f"    src: url(data:font/woff2;base64,{base64.b64encode(data).decode()}) format('woff2'); }}",
+        f"  h1 {{ position: relative; height: {BOX_PX}px; padding-top: {pad:.1f}px; white-space: nowrap; }}",
+        f"  h1 > span {{ font: {st} {wt} {size:g}em/{1.2 / size:.4g} '{fam}', Georgia, serif; }}",
         "  .dot { color: var(--accent); }",
-        "  h1 > svg.morph {",
-        "    display: none; position: absolute; left: 0; top: 0; width: 100%; height: 100%;",
-        "    overflow: visible; fill: var(--text); stroke: none; pointer-events: none;",
-        "  }",
-        "  /* 启用 JS 后标题始终由 SVG 绘制（静止与变形同一引擎，衔接连续）；文字层透明，仅占位 / 读屏（全选时也不显形） */",
-        "  h1.svg-on > svg.morph { display: block; }",
-        "  h1.svg-on > span, h1.svg-on .dot, h1.svg-on > span::selection, h1.svg-on .dot::selection { color: transparent; }",
-        "  h1 > svg.morph .dotp { fill: var(--accent); }",
+        "  /* 启用 JS 后标题始终由 SVG 绘制；真实文字透明，只供读屏 / 选中 */",
+        "  h1.svg-on span, h1.svg-on span::selection { color: transparent; }",
+        "  .morph { position: absolute; left: 0; top: 0; width: 100%; height: 100%; overflow: visible; fill: var(--text); pointer-events: none; }",
+        "  .dotp { fill: var(--accent); }",
     ]) + "\n"
 
     accent = f'<span class="dot">{ACCENT}</span>' if ACCENT else ""
-    hidden = ' aria-hidden="true"'  # 只有第一层给读屏软件，其余层纯装饰
-    spans = [f'<span class="f-{key}"{"" if i == 0 else hidden}>{TITLE}{accent}</span>'
-             for i, (key, *_r) in enumerate(fonts)]
-    html = "  <h1>\n    " + "\n    ".join(spans) + "\n  </h1>\n"
+    # 紧跟标题的一行脚本先把文字设为透明，免得先闪一下首款字体再换成随机字体
+    html = (f"  <h1><span>{TITLE}{accent}</span></h1>\n"
+            "  <script>document.querySelector('h1').classList.add('svg-on')</script>\n")
 
     js = (HERE / "morph.js").read_text(encoding="utf-8")
+    js = rjsmin.jsmin(js)
+    chars = "".join(dict.fromkeys(TEXT))
     for ph, val in {
-        "__GLYPHS__": json.dumps({f[0]: f[6] for f in fonts}, ensure_ascii=False, separators=(",", ":")),
-        "__KEYS__": json.dumps([f[0] for f in fonts]),
+        "__GLYPHS__": json.dumps([f[6] for f in fonts], separators=(",", ":")),
+        "__TEXT__": json.dumps([chars.index(c) for c in TEXT], separators=(",", ":")),
         "__SPLIT__": str(len(TITLE)),
+        "__BASE__": str(BASELINE_PX),
         "__MORPH__": str(MORPH_MS),
         "__HOLD__": str(INTERVAL_MS - MORPH_MS),
-        "__INTERVAL_S__": f"{INTERVAL_MS / 1000:g}",
     }.items():
         if ph not in js:
             sys.exit(f"morph.js 中缺少占位符 {ph}")
         js = js.replace(ph, val)
-    return {"css": css, "html": html, "js": f"<script>\n{js}</script>\n"}
+    return {"css": css, "html": html, "js": f"<script>\n{js}\n</script>\n"}
 
 
 def splice(page: str, blocks: dict) -> str:
@@ -213,10 +264,10 @@ def main() -> None:
     with ThreadPoolExecutor(6) as pool:
         subsets = list(pool.map(lambda f: fetch_subset(*f[1:4]), FONTS))
     for (key, fam, wt, it, size), data in zip(FONTS, subsets):
-        glyphs, stem = outlines(data, size, fam)
-        fonts.append((key, fam, wt, it, size, data, glyphs))
-        contours = " ".join(f"{c}:{d.count('M')}" for c, d in glyphs.items())
-        print(f"  {key:10} 粗细 {stem:.2f}px  woff2 {len(data):5,} B  轮廓 {sum(map(len, glyphs.values())):5,} 字符  {contours}")
+        glyphs, stem, ttf = outlines(data, size, fam)
+        fonts.append((key, fam, wt, it, size, data, glyphs, ttf))
+        paths = "".join(glyphs[1:])
+        print(f"  {key:10} 粗细 {stem:.2f}px  数据 {len(paths):5,} 字符  轮廓 {paths.count('z')} 条")
 
     blocks = build(fonts)
     page_path = pathlib.Path(args.page)
