@@ -89,6 +89,23 @@ FONTS = [
     ("iceland",   "Iceland",              400, False, 1.26),
     ("wideslab",  "Stint Ultra Expanded", 400, False, 1.00),
     ("garamond",  "Cormorant Garamond",   600, True,  1.14),
+    ("bedfort",   "Mr Bedfort",           400, False, 1.40),
+    ("school",    "Borel",                400, False, 0.98),
+    ("arizonia",  "Arizonia",             400, False, 1.40),
+    ("grechen",   "Grechen Fuemen",       400, False, 1.38),
+    ("kristi",    "Kristi",               400, False, 1.14),
+    ("sueellen",  "Sue Ellen Francisco",  400, False, 1.27),
+    ("swanky",    "Swanky and Moo Moo",   400, False, 1.40),
+    ("redaction", "Redaction 35",         400, False, 0.98),
+    ("outline",   "Ribeye Marrow",        400, False, 0.98),
+    ("spirax",    "Spirax",               400, False, 1.00),
+    ("twinkle",   "Twinkle Star",         400, False, 0.99),
+    ("sofia",     "Sofia",                400, False, 1.04),
+    ("tactile",   "Syne Tactile",         400, False, 0.92),
+    ("novascript","Nova Script",          400, False, 0.90),
+    ("bruno",     "Bruno Ace",            400, False, 0.90),
+    ("western",   "Smokum",               400, False, 0.96),
+    ("mystery",   "Mystery Quest",        400, False, 0.93),
 ]
 # ────────────────────────────────────────────────────────
 
@@ -214,7 +231,7 @@ def build(fonts: list) -> dict:
         "  .dot { color: var(--accent); }",
         "  /* 启用 JS 后标题始终由 SVG 绘制；真实文字透明，只供读屏 / 选中 */",
         "  h1.svg-on span, h1.svg-on span::selection { color: transparent; }",
-        "  .morph { position: absolute; left: 0; top: 0; width: 100%; height: 100%; overflow: visible; fill: var(--text); pointer-events: none; }",
+        "  .morph { position: absolute; left: 0; top: 0; width: 100%; height: 100%; overflow: visible; fill: var(--text); stroke: none; pointer-events: none; }",
         "  .dotp { fill: var(--accent); }",
     ]) + "\n"
 
