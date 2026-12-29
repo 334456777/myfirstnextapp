@@ -1,0 +1,21 @@
+{
+  "name": "yusteven-cloudflare",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test": "vitest run",
+    "upload": "node upload/upload.mjs"
+  },
+  "workspaces": [
+    "www",
+    "apex",
+    "files",
+    "pay",
+    "bark",
+    "live",
+    "upload"
+  ],
+  "devDependencies": {
+    "vitest": "^5.1.2"
+  }
+}

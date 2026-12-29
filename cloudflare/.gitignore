@@ -1,0 +1,6 @@
+.cloudflare/
+.wrangler/
+dist/
+# 密钥只存在 Cloudflare 上，本机的密钥文件绝不能入库
+.dev.vars*
+*secrets*.json

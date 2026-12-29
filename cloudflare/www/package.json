@@ -1,0 +1,11 @@
+{
+  "name": "yusteven-www",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "deploy": "cf deploy ../../www"
+  },
+  "devDependencies": {
+    "cf": "^1.4.0"
+  }
+}

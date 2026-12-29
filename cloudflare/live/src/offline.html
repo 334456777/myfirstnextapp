@@ -1,0 +1,667 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex">
+<meta name="color-scheme" content="dark">
+
+<!-- ============================ 标题 / meta ============================ -->
+<title>忘神昏睡中······</title>
+
+<!-- ============================ 样式 (CSS) ============================ -->
+<style>
+  /* ---- 变量：--c 当前文字色，--glow 光晕色，--s 画布一行对应的屏幕像素高度 (脚本设置，仅 CSS 备用画面使用) ---- */
+  :root { --c:rgb(192,192,0); --glow:rgba(192,192,0,.16); --s:3px; }
+
+  /* ---- 页面：整页就是屏幕，屏幕外 (圆角处) 是黑色 ---- */
+  /* 整页不能被选中、不能拖拽；手机上长按也不要弹出选择框或菜单，点一下也不要闪高亮 */
+  * { box-sizing:border-box; -webkit-user-select:none; user-select:none; -webkit-touch-callout:none; -webkit-user-drag:none; }
+  ::selection { background:transparent; }
+  html { -webkit-tap-highlight-color:transparent; }
+  html,body { height:100%; margin:0; overflow:hidden; background:#000; }
+  .sr { position:absolute; width:1px; height:1px; overflow:hidden; clip:rect(0 0 0 0); white-space:nowrap; }
+
+  /* ---- 显像管 ---- */
+  .crt { position:fixed; inset:0; overflow:hidden; border-radius:4vmin; background:#0a0c11; }
+  .tube { position:absolute; inset:0; animation:poweron .9s cubic-bezier(.2,.8,.2,1) both; }
+
+  /* ---- 画面 ----
+     #screen    低分辨率画布，字和标志画在这里
+     #glscreen  WebGL 画布：把 #screen 做成球面玻璃 (弯曲 + 边缘变暗) 后铺满页面
+     浏览器不支持 WebGL 时，脚本不会给 .crt 加上 gl 类，改用下面的 CSS 叠加层作为备用 */
+  #screen { position:absolute; inset:0; width:100%; height:100%; display:block; }
+  #glscreen { position:absolute; inset:0; width:100%; height:100%; display:none; }
+  .crt.gl { border-radius:0; background:#000; }
+  .crt.gl #glscreen { display:block; }
+  .crt.gl #screen, .crt.gl .fx { display:none; }
+
+  /* ---- 备用叠加层 (只在没有 WebGL 时使用，不会随玻璃弯曲) ---- */
+  .fx { position:absolute; inset:0; pointer-events:none; }
+  #bloom { inset:auto; left:0; top:0; width:70vmin; height:70vmin; margin:-35vmin 0 0 -35vmin; border-radius:50%;
+           background:radial-gradient(circle, var(--glow), transparent 68%);
+           mix-blend-mode:screen; will-change:transform; }
+  .fx-scan { background:linear-gradient(to bottom, transparent 0, transparent 50%, rgba(0,0,0,.42) 100%);
+             background-size:100% var(--s); }
+  .fx-mask { background:repeating-linear-gradient(90deg, rgba(255,0,0,.10) 0 1px, rgba(0,255,0,.07) 1px 2px, rgba(0,0,255,.10) 2px 3px); }
+  .fx-noise { opacity:.06; animation:grain .6s steps(6) infinite;
+              background-image:url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='160' height='160'><filter id='n'><feTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2' stitchTiles='stitch'/><feColorMatrix values='0 0 0 0 1 0 0 0 0 1 0 0 0 0 1 0 0 0 .5 0'/></filter><rect width='100%' height='100%' filter='url(%23n)'/></svg>"); }
+  .fx-roll { inset:auto; left:0; right:0; top:-22%; height:22%;
+             background:linear-gradient(to bottom, transparent, rgba(255,255,255,.05) 50%, transparent);
+             animation:roll 7s linear infinite; }
+  .fx-flicker { background:rgba(255,255,255,.02); animation:flicker 3.2s linear infinite; }
+  .fx-tint { background:rgba(110,140,255,.05); mix-blend-mode:screen; }
+  .fx-vignette { background:radial-gradient(ellipse at center, transparent 50%, rgba(0,0,0,.65) 100%); }
+  .fx-glass { background:
+                radial-gradient(ellipse 40% 22% at 20% 12%, rgba(255,255,255,.10), transparent 70%),
+                linear-gradient(135deg, rgba(255,255,255,.06) 0%, rgba(255,255,255,0) 26%); }
+  .fx-bars { opacity:0;
+             background:linear-gradient(90deg, #c0c0c0 0 14.28%, #c0c000 0 28.57%, #00c0c0 0 42.85%,
+                                               #00c000 0 57.14%, #c000c0 0 71.42%, #c00000 0 85.71%, #0000c0 0 100%); }
+  .fx-bars.on { animation:bars .5s linear; }
+  .fx-edge { border-radius:inherit; box-shadow:inset 0 0 12vmin rgba(0,0,0,.8); }
+
+  /* ---- 动画 ---- */
+  @keyframes poweron { 0% { transform:scale(0,.004); filter:brightness(8); }
+                       35% { transform:scale(1,.004); filter:brightness(8); }
+                       100% { transform:scale(1,1); filter:brightness(1); } }
+  @keyframes grain { to { background-position:-160px 80px; } }
+  @keyframes roll { to { transform:translateY(560%); } }
+  @keyframes flicker { 0%,100% { opacity:.9; } 7% { opacity:.4; } 14% { opacity:1; } 52% { opacity:.6; } 74% { opacity:.95; } }
+  @keyframes bars { 0% { opacity:.8; } 30% { opacity:0; } 45% { opacity:.45; } 100% { opacity:0; } }
+
+  /* ---- 系统设置了"减少动态效果"时：关掉所有动画 ---- */
+  @media (prefers-reduced-motion: reduce) { .tube,.fx { animation:none !important; } }
+
+  /* ---- 自定义样式 ---- */
+</style>
+</head>
+
+<body>
+<!-- ============================ 页面内容 ============================ -->
+<div class="crt" id="crt">
+  <h1 class="sr">忘神昏睡中······</h1>
+  <div class="tube">
+    <canvas id="screen" aria-hidden="true"></canvas>
+    <canvas id="glscreen" aria-hidden="true"></canvas>
+    <div class="fx" id="bloom" aria-hidden="true"></div>
+    <div class="fx fx-scan" aria-hidden="true"></div>
+    <div class="fx fx-mask" aria-hidden="true"></div>
+    <div class="fx fx-noise" aria-hidden="true"></div>
+    <div class="fx fx-roll" aria-hidden="true"></div>
+    <div class="fx fx-flicker" aria-hidden="true"></div>
+    <div class="fx fx-tint" aria-hidden="true"></div>
+    <div class="fx fx-vignette" aria-hidden="true"></div>
+    <div class="fx fx-glass" aria-hidden="true"></div>
+    <div class="fx fx-bars" id="bars" aria-hidden="true"></div>
+  </div>
+  <div class="fx fx-edge" aria-hidden="true"></div>
+</div>
+
+<!-- ============================ 弹跳动画脚本 ============================ -->
+<script>
+  // 大头电视风格的离线页：DVD 标志和文字作为一个整体在屏幕里弹跳，整页就是一块球面玻璃的显像管。
+  //
+  // 字体：整页统一用 16×16 点阵字体 (GNU Unifont 18.0.01，https://unifoundry.com/unifont/，
+  //   按 GNU 字体嵌入例外 / SIL OFL 授权使用)，和当年电视、录像机、DVD 机的屏显一样，字符是固定的点阵。
+  //   只取了页面用到的 11 个字形；中间点"·"从 8 像素宽裁成 4 像素宽 (点 2 像素 + 两侧各留 1 像素)，
+  //   并从原本略偏下的位置挪到行中间，这样六个点排在一起间距均匀。
+  //
+  // 画面分两层：
+  //   1. 低分辨率 2D 画布：DVD 标志 (也由点阵字母拼成) 和文字一起弹跳，碰边反弹并换色 (色相取自 SMPTE 色条)；
+  //      荧光粉余辉 (拖尾)；右上角绿色 AV 1 屏显。
+  //   2. WebGL 着色器：把 2D 画布做成球面玻璃 (桶形弯曲，边缘向"后"拉伸变暗)，
+  //      扫描线、RGB 会聚偏差、光晕、荫罩、噪点、暗角、玻璃反光都在弯曲后的坐标里算；
+  //      另有隔行扫描闪烁 (奇偶行每秒 60 场交替) 和电子束扫过后荧光粉衰减形成的滚动暗带；
+  //      撞角落时闪一下 SMPTE 色条。没有 WebGL 时退回 CSS 叠加层 (不弯曲、无隔行闪烁、无故障)。
+  //
+  // 随机故障 (只在有 WebGL 且没开"减少动态效果"时发生)：
+  //   首次在打开页面 120 到 240 秒后出现；之后相邻故障的整体周期为原来的 20 倍，每次仍持续 2.5 到 6 秒后自动修复。
+  //   修复方式只有两种：自动恢复 (无拍屏动效)，或晃动鼠标 (= 敲电视，画面上下"弹"几下)。
+  //   六种故障：1 垂直不同步 (画面上滚，中间一条黑色消隐带)  2 垂直偏转故障 (缩成一条亮线)
+  //             3 水平不同步 (撕成斜条)  4 磁化色斑  5 信号丢失 (雪花和横条)  6 高压不稳 (逐行抖动、竖向亮线、忽大忽小)
+  (function () {
+    var TEXT = '忘神昏睡中······';                        // 后面是六个中间点 U+00B7，每个点占 4 像素宽，间距均匀
+    var OSD = 'AV 1';
+    // 字形点阵：w 为宽度，rows 为 16 行，每行一个整数，最高位是最左边的像素
+    var G = {"D":{"w":8,"rows":[0,0,0,0,120,68,66,66,66,66,66,66,68,120,0,0]},"忘":{"w":16,"rows":[512,256,65534,4096,4096,4096,4096,8184,0,256,2184,18564,18450,18450,34800,0]},"神":{"w":16,"rows":[8224,4128,4128,63996,2340,4388,4388,14844,21796,38180,4388,4604,4388,4128,4128,4128]},"昏":{"w":16,"rows":[120,16256,8320,8320,16380,8256,10274,12314,8198,8176,4112,4112,8176,4112,4112,8176]},"睡":{"w":16,"rows":[16,120,62400,36928,36928,63484,37448,37448,63486,37448,37448,38908,61504,36928,2044,0]},"中":{"w":16,"rows":[256,256,256,256,16376,8456,8456,8456,8456,8456,16376,8456,256,256,256,256]},"·":{"w":4,"rows":[0,0,0,0,0,0,0,6,6,0,0,0,0,0,0,0]},"A":{"w":8,"rows":[0,0,0,0,24,36,36,66,66,126,66,66,66,66,0,0]},"V":{"w":8,"rows":[0,0,0,0,65,65,65,34,34,34,20,20,8,8,0,0]}," ":{"w":8,"rows":[0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0]},"1":{"w":8,"rows":[0,0,0,0,8,24,40,8,8,8,8,8,8,62,0,0]}};
+    var BG = '10,12,17';                                   // 抬高的黑色，对应 CSS 里的 #0a0c11
+    // SMPTE 色条的 75% 强度：当年 CRT 的颜色比较"闷"，不像现在的屏幕那样亮；蓝色略微提亮，否则在深色背景上看不清
+    var palette = [[192,192,0],[0,192,192],[0,192,0],[192,0,192],[192,0,0],[40,40,200],[192,192,192]];
+
+    var crt = document.getElementById('crt');
+    var cv = document.getElementById('screen');
+    var ctx = cv.getContext('2d');
+    var glcv = document.getElementById('glscreen');
+    var bloom = document.getElementById('bloom');
+    var bars = document.getElementById('bars');
+    var reduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+    // ---- 把一串字符的点阵画成白色像素的小画布 ----
+    function mask(text) {
+      var w = 0, i, ch;
+      for (i = 0; i < text.length; i++) w += G[text[i]].w;
+      var c = document.createElement('canvas');
+      c.width = w; c.height = 16;
+      var g = c.getContext('2d');
+      g.fillStyle = '#fff';
+      var ox = 0;
+      for (i = 0; i < text.length; i++) {
+        ch = G[text[i]];
+        for (var r = 0; r < 16; r++) {
+          var v = ch.rows[r];
+          for (var b = 0; b < ch.w; b++) if (v >> (ch.w - 1 - b) & 1) g.fillRect(ox + b, r, 1, 1);
+        }
+        ox += ch.w;
+      }
+      return c;
+    }
+
+    // ---- 把白色像素染成指定颜色 ----
+    function tint(src, color) {
+      var c = document.createElement('canvas');
+      c.width = src.width; c.height = src.height;
+      var g = c.getContext('2d');
+      g.drawImage(src, 0, 0);
+      g.globalCompositeOperation = 'source-in';
+      g.fillStyle = color;
+      g.fillRect(0, 0, c.width, c.height);
+      return c;
+    }
+
+    // ---- DVD 标志：字母 D V D 横向放大 2 倍并向右倾斜 (扁宽的斜体)，下面一圈光碟的椭圆 ----
+    function dvdLogo() {
+      var LET = 'DVD', cw = 16, slant = 3, hh = 16, ry = 3;
+      var w = cw * LET.length + slant + 1;
+      var c = document.createElement('canvas');
+      c.width = w; c.height = hh + 3 + 2 * ry + 1;
+      var g = c.getContext('2d');
+      g.fillStyle = '#fff';
+      for (var i = 0; i < LET.length; i++) {
+        var gl = G[LET[i]];
+        for (var r = 0; r < hh; r++) {
+          var sh = Math.round((hh - 1 - r) / 5);               // 越靠上越向右偏，形成斜体
+          for (var b = 0; b < gl.w; b++) if (gl.rows[r] >> (gl.w - 1 - b) & 1) g.fillRect(i * cw + b * 2 + sh, r, 2, 1);
+        }
+      }
+      var cx = (w - 1) / 2, cy = hh + 3 + ry, rx = (w - 1) / 2;   // 光碟：一圈椭圆 + 中心小孔
+      for (var yy = 0; yy < c.height; yy++) for (var xx = 0; xx < w; xx++) {
+        var e1 = Math.pow((xx - cx) / rx, 2) + Math.pow((yy - cy) / (ry + .5), 2);
+        var e2 = Math.pow((xx - cx) / (rx - 2.2), 2) + Math.pow((yy - cy) / (ry - .7), 2);
+        var hole = Math.pow((xx - cx) / 3.2, 2) + Math.pow((yy - cy) / 1.2, 2);
+        if ((e1 <= 1 && e2 > 1) || hole <= 1) g.fillRect(xx, yy, 1, 1);
+      }
+      return c;
+    }
+
+    // ---- 精灵 = DVD 标志在上、文字在下 (水平居中)，作为一个整体弹跳 ----
+    function sprite() {
+      var logo = dvdLogo(), text = mask(TEXT), gap = 4;
+      var c = document.createElement('canvas');
+      c.width = Math.max(logo.width, text.width);
+      c.height = logo.height + gap + text.height;
+      var g = c.getContext('2d');
+      g.drawImage(logo, Math.round((c.width - logo.width) / 2), 0);
+      g.drawImage(text, Math.round((c.width - text.width) / 2), logo.height + gap);
+      return c;
+    }
+
+    var spriteMask = sprite();
+    var osdMask = mask(OSD);
+    var osdMain = tint(osdMask, 'rgb(109,255,122)');       // 屏显：绿色，带黑色投影
+    var osdShadow = tint(osdMask, '#000');
+    var spMain, spR, spB;                                  // 文字：主体 + 只含红 / 只含蓝的两份 (仅备用画面用来做会聚偏差)
+
+    // ================= WebGL：球面玻璃 + 故障 =================
+    var VERT = 'attribute vec2 a;varying vec2 v_uv;void main(){v_uv=vec2(a.x*.5+.5,.5-a.y*.5);gl_Position=vec4(a,0.,1.);}';
+    var FRAG = `
+precision highp float;
+uniform sampler2D u_tex;
+uniform vec2 u_res;         // 屏幕上画布的像素尺寸
+uniform vec2 u_tex_size;    // 低分辨率画布的尺寸
+uniform float u_time;
+uniform float u_anim;       // 0 = 静态 (减少动态效果)
+uniform float u_field;      // 当前是奇数场还是偶数场 (0 或 1，每秒切换 60 次)
+uniform float u_beam;       // 电子束扫描到屏幕的哪个高度 (0..1，每秒从上扫到下 60 次)
+uniform vec2 u_bloom;       // 光晕中心 (画布坐标 0..1)
+uniform vec3 u_bloom_col;
+uniform float u_bars;       // 色条强度
+uniform float u_gtype;      // 故障类型：0 没有；1 垂直不同步；2 垂直偏转故障；3 水平不同步；4 磁化色斑；5 信号丢失；6 高压不稳
+uniform float u_gt;         // 故障开始后过了多少秒
+uniform float u_gseed;      // 这次故障的随机数
+uniform float u_jolt;       // 修复时"拍一下"的抖动幅度 (0..1，很快衰减)
+varying vec2 v_uv;
+
+// 球面玻璃：越靠近边缘，取样位置越往外跑，画面向"后"弯、被压缩
+vec2 curve(vec2 uv) {
+  uv = uv * 2.0 - 1.0;
+  vec2 off = abs(uv.yx) / vec2(5.0, 3.5);
+  uv += uv * off * off;
+  return uv * 0.5 + 0.5;
+}
+
+float hash(vec2 p) { return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }
+
+float vnoise(vec2 p) {
+  vec2 i = floor(p), f = fract(p);
+  f = f * f * (3.0 - 2.0 * f);
+  return mix(mix(hash(i), hash(i + vec2(1.0, 0.0)), f.x),
+             mix(hash(i + vec2(0.0, 1.0)), hash(i + vec2(1.0, 1.0)), f.x), f.y);
+}
+
+void main() {
+  // c0 是屏幕 (玻璃) 上的位置，扫描线、暗角、屏幕边缘都按它算；t 是画面内容的取样位置，故障会改变 t
+  vec2 c0 = curve(v_uv);
+  float edge = min(min(c0.x, 1.0 - c0.x), min(c0.y, 1.0 - c0.y));
+  if (edge < 0.0) { gl_FragColor = vec4(0.0, 0.0, 0.0, 1.0); return; }  // 弯曲后露出的屏幕外：纯黑
+
+  float g = u_gt;
+  float row = floor(c0.y * u_tex_size.y);
+  vec2 t = c0;
+  float inside = 1.0;
+  float bright = 1.0;
+  float burst = 0.0;
+
+  // 修复时的"拍一下"：画面上下弹几下，并闪一下
+  t.y += u_jolt * 0.04 * sin(u_time * 55.0);
+  t.x += u_jolt * 0.01 * sin(u_time * 37.0);
+
+  // ---- 故障：改变画面几何 ----
+  if (u_gtype > 0.5 && u_gtype < 1.5) {
+    // 1 垂直不同步：画面向上滚动，每滚一圈越过一条黑色的消隐带
+    t.y = fract(t.y + g * (0.35 + 0.3 * u_gseed));
+    t.x += (hash(vec2(row, floor(g * 30.0))) - 0.5) * 0.004;
+  } else if (u_gtype > 1.5 && u_gtype < 2.5) {
+    // 2 垂直偏转故障：画面在垂直方向缩成中间一条亮线，能量集中所以特别亮
+    float s = mix(1.0, 0.025, smoothstep(0.0, 0.15, g));
+    s *= 1.0 + 0.25 * sin(g * 40.0) * smoothstep(0.15, 0.3, g);
+    t.y = (t.y - 0.5) / s + 0.5;
+    inside = step(0.0, t.y) * step(t.y, 1.0);
+    bright = 1.0 + 6.0 * (1.0 - s);
+  } else if (u_gtype > 2.5 && u_gtype < 3.5) {
+    // 3 水平不同步：画面被撕成一条条斜着错开的横带
+    float band = fract(c0.y * 2.6 + g * (0.5 + u_gseed));
+    t.x = fract(t.x + (band - 0.5) * 0.32 + (hash(vec2(row, floor(g * 30.0))) - 0.5) * 0.01);
+  } else if (u_gtype > 5.5) {
+    // 6 高压不稳：一阵一阵地发作，每行左右乱抖，画面忽大忽小
+    burst = step(0.45, hash(vec2(floor(g * 8.0), u_gseed)));
+    t.x += burst * (hash(vec2(row, floor(g * 40.0))) - 0.5) * 0.06;
+    t = (t - 0.5) * (1.0 + 0.04 * sin(g * 17.0) * burst) + 0.5;
+  }
+
+  // RGB 会聚偏差：红绿蓝三支电子束在边缘落点错开，越靠边缘错得越多
+  vec2 dir = t - 0.5;
+  vec2 conv = dir * (2.4 / u_tex_size.x) * (length(dir) * 2.0);
+  vec3 col = vec3(texture2D(u_tex, t - conv).r, texture2D(u_tex, t).g, texture2D(u_tex, t + conv).b);
+  col *= inside * bright;
+  if (u_gtype > 1.5 && u_gtype < 2.5) col += inside * vec3(0.30, 0.34, 0.42) * smoothstep(0.0, 0.15, g);   // 缩成的那条线发白发亮
+
+  // 光晕：文字附近的荧光屏被点亮 (在弯曲后的坐标里算，所以也跟着玻璃弯)
+  float d = length((t - u_bloom) * u_res) / (0.35 * min(u_res.x, u_res.y));
+  col += u_bloom_col * 0.16 * (1.0 - smoothstep(0.0, 1.0, d)) * inside * (1.0 - col);
+
+  // ---- 故障：改变颜色 ----
+  if (u_gtype > 0.5 && u_gtype < 1.5) {
+    // 1 垂直不同步：消隐带 (滚到哪条黑带就到哪)
+    float dd = fract(c0.y + g * (0.35 + 0.3 * u_gseed));
+    float bar = 1.0 - smoothstep(0.0, 0.05, min(dd, 1.0 - dd));
+    col *= 1.0 - 0.92 * bar;
+  } else if (u_gtype > 3.5 && u_gtype < 4.5) {
+    // 4 磁化色斑：屏幕上出现一块块彩虹色的色斑，慢慢飘动
+    float e = smoothstep(0.0, 0.4, g);
+    float n = vnoise(c0 * vec2(2.2, 1.6) + vec2(u_gseed * 10.0, g * 0.15));
+    float mk = smoothstep(0.42, 0.7, n) * e;
+    vec3 rb = 0.5 + 0.5 * cos(6.28318 * (n * 1.6 + vec3(0.0, 0.33, 0.67)));
+    col = mix(col, col * (0.3 + 1.5 * rb), mk) + rb * 0.22 * mk;
+  } else if (u_gtype > 4.5 && u_gtype < 5.5) {
+    // 5 信号丢失：满屏雪花，夹杂亮的横条，偶尔整屏变暗
+    float e = smoothstep(0.0, 0.1, g);
+    float n = hash(gl_FragCoord.xy + floor(g * 60.0) * 17.0);
+    float streak = step(0.97, hash(vec2(row, floor(g * 25.0))));
+    col = mix(col, vec3(n), 0.5 * e) + streak * 0.45 * e;
+    col *= 1.0 - 0.5 * step(0.9, hash(vec2(floor(g * 3.0), u_gseed)));
+  } else if (u_gtype > 5.5) {
+    // 6 高压不稳：发作时屏幕上闪过几条竖向亮线
+    float x1 = hash(vec2(floor(g * 14.0), 1.0 + u_gseed));
+    float x2 = hash(vec2(floor(g * 14.0), 2.0 + u_gseed));
+    float x3 = hash(vec2(floor(g * 14.0), 3.0 + u_gseed));
+    float ln = (1.0 - smoothstep(0.0, 0.004, abs(c0.x - x1))) + (1.0 - smoothstep(0.0, 0.004, abs(c0.x - x2)))
+             + (1.0 - smoothstep(0.0, 0.004, abs(c0.x - x3)));
+    col += burst * 0.4 * ln;
+  }
+
+  // 扫描线 (跟着弯曲) 与荫罩 (红绿蓝荧光点)
+  float f = fract(c0.y * u_tex_size.y);
+  col *= 1.0 - 0.42 * smoothstep(0.5, 1.0, f);
+  float mx = mod(gl_FragCoord.x, 3.0);
+  vec3 m = vec3(0.93);
+  if (mx < 1.0) m.r = 1.07; else if (mx < 2.0) m.g = 1.07; else m.b = 1.07;
+  col *= m;
+
+  // 隔行扫描：每一场只重画一半的行，另一半在荧光粉余辉里变暗，
+  // 所以只有一行高的细线 (笔画的横线、光碟椭圆的边) 会随场交替忽明忽暗；所有亮着的东西都一样
+  float parity = mod(row, 2.0);
+  col *= mix(1.0, abs(parity - u_field) < 0.5 ? 1.06 : 0.70, u_anim);
+  // 电子束从上往下扫过：刚被扫过的地方最亮，随后荧光粉慢慢衰减，形成一条缓慢滚动的暗带
+  float age = fract(u_beam - c0.y);
+  col *= 1.0 - u_anim * 0.12 * (0.5 - 0.5 * cos(6.28318 * age));
+
+  // 滚动亮带、轻微闪烁、噪点
+  float roll = fract(u_time / 7.0) * 1.44 - 0.22;
+  col += u_anim * 0.05 * max(0.0, 1.0 - abs(c0.y - roll) / 0.11);
+  col *= 1.0 - u_anim * 0.04 * (0.5 + 0.5 * sin(u_time * 40.0)) * (0.5 + 0.5 * sin(u_time * 3.1));
+  col += u_anim * (hash(gl_FragCoord.xy + floor(u_time * 24.0)) - 0.5) * 0.06;
+
+  // 9300K 偏蓝的白点：把黑色轻轻抬起一点
+  col += vec3(0.43, 0.55, 1.0) * 0.05 * (1.0 - col);
+
+  // 玻璃反光
+  vec2 q = (c0 - vec2(0.20, 0.12)) / vec2(0.40, 0.22);
+  col += vec3(0.10 * exp(-dot(q, q) * 1.5));
+  col += vec3(0.06 * clamp(1.0 - (c0.x + c0.y) / 0.52, 0.0, 1.0));
+
+  // 撞角落：SMPTE 色条
+  if (u_bars > 0.0) {
+    float i = floor(c0.x * 7.0);
+    vec3 bc = i < 1.0 ? vec3(0.75) : i < 2.0 ? vec3(0.75, 0.75, 0.0) : i < 3.0 ? vec3(0.0, 0.75, 0.75) :
+              i < 4.0 ? vec3(0.0, 0.75, 0.0) : i < 5.0 ? vec3(0.75, 0.0, 0.75) : i < 6.0 ? vec3(0.75, 0.0, 0.0) : vec3(0.0, 0.0, 0.75);
+    col = mix(col, bc, u_bars);
+  }
+
+  // 修复时的"拍一下"：闪一下
+  col += u_jolt * 0.10;
+
+  // 暗角：边缘变黑；屏幕边缘柔化
+  float vig = pow(clamp(16.0 * c0.x * c0.y * (1.0 - c0.x) * (1.0 - c0.y), 0.0, 1.0), 0.35);
+  col *= 0.2 + 0.8 * vig;
+  col *= smoothstep(0.0, 0.012, edge);
+  gl_FragColor = vec4(col, 1.0);
+}`;
+
+    var gl = null, glTex = null, uni = {}, barsAt = -1e9;
+
+    function initGL() {
+      var g = glcv.getContext('webgl', { alpha: false, antialias: false });
+      if (!g) return false;
+      function compile(type, src) {
+        var s = g.createShader(type);
+        g.shaderSource(s, src); g.compileShader(s);
+        if (!g.getShaderParameter(s, g.COMPILE_STATUS)) { console.warn(g.getShaderInfoLog(s)); return null; }
+        return s;
+      }
+      var vs = compile(g.VERTEX_SHADER, VERT), fs = compile(g.FRAGMENT_SHADER, FRAG);
+      if (!vs || !fs) return false;
+      var p = g.createProgram();
+      g.attachShader(p, vs); g.attachShader(p, fs); g.linkProgram(p);
+      if (!g.getProgramParameter(p, g.LINK_STATUS)) return false;
+      g.useProgram(p);
+      g.bindBuffer(g.ARRAY_BUFFER, g.createBuffer());
+      g.bufferData(g.ARRAY_BUFFER, new Float32Array([-1, -1, 1, -1, -1, 1, 1, 1]), g.STATIC_DRAW);
+      var loc = g.getAttribLocation(p, 'a');
+      g.enableVertexAttribArray(loc);
+      g.vertexAttribPointer(loc, 2, g.FLOAT, false, 0, 0);
+      glTex = g.createTexture();
+      g.bindTexture(g.TEXTURE_2D, glTex);
+      g.texParameteri(g.TEXTURE_2D, g.TEXTURE_MIN_FILTER, g.LINEAR);
+      g.texParameteri(g.TEXTURE_2D, g.TEXTURE_MAG_FILTER, g.LINEAR);
+      g.texParameteri(g.TEXTURE_2D, g.TEXTURE_WRAP_S, g.CLAMP_TO_EDGE);
+      g.texParameteri(g.TEXTURE_2D, g.TEXTURE_WRAP_T, g.CLAMP_TO_EDGE);
+      ['u_tex', 'u_res', 'u_tex_size', 'u_time', 'u_anim', 'u_field', 'u_beam', 'u_bloom', 'u_bloom_col', 'u_bars',
+       'u_gtype', 'u_gt', 'u_gseed', 'u_jolt']
+        .forEach(function (n) { uni[n] = g.getUniformLocation(p, n); });
+      g.uniform1i(uni.u_tex, 0);
+      gl = g;
+      return true;
+    }
+
+    // 撞角落色条的强度随时间变化 (和 CSS 版本的关键帧一致)
+    function barsAlpha(now) {
+      var a = (now - barsAt) / 500;
+      if (a < 0 || a >= 1) return 0;
+      var K = [[0, .8], [.3, 0], [.45, .45], [1, 0]];
+      for (var i = 1; i < K.length; i++) {
+        if (a <= K[i][0]) return K[i - 1][1] + (K[i][1] - K[i - 1][1]) * (a - K[i - 1][0]) / (K[i][0] - K[i - 1][0]);
+      }
+      return 0;
+    }
+
+    var useGL = initGL();
+    if (useGL) crt.classList.add('gl');
+    crt.setAttribute('data-render', useGL ? 'webgl' : 'css');
+
+    // ================= 状态与布局 =================
+    var ci = 0, LW, LH, sx, sy, k, tw, th, mx, my, x, y, vx, vy, last = 0;
+    var dx = Math.random() < .5 ? -1 : 1, dy = Math.random() < .5 ? -1 : 1;
+
+    function setColor(next) {
+      if (next) ci = (ci + 1) % palette.length;
+      var c = palette[ci];
+      crt.style.setProperty('--c', 'rgb(' + c + ')');
+      crt.style.setProperty('--glow', 'rgba(' + c + ',.16)');
+      spMain = tint(spriteMask, 'rgb(' + c + ')');
+      spR = tint(spriteMask, 'rgb(' + c[0] + ',0,0)');
+      spB = tint(spriteMask, 'rgb(0,0,' + c[2] + ')');
+    }
+
+    function fit() {
+      var vw = window.innerWidth, vh = window.innerHeight;
+      // 把当前位置换算成"在可移动范围内的比例"，改变窗口大小后按同一比例还原
+      var px = x === undefined ? undefined : (x - mx) / Math.max(LW - tw - 2 * mx, 1);
+      var py = y === undefined ? undefined : (y - my) / Math.max(LH - th - 2 * my, 1);
+
+      var portrait = vh > vw;
+      k = 1;                                               // 每个点阵像素画成 1×1，整体大小由下面的 S 决定
+      tw = spriteMask.width * k; th = spriteMask.height * k;
+      var S = vw * (portrait ? .5 : .25) / tw;             // 画布一个像素对应的屏幕像素数 (文字占屏宽：竖屏 50%，横屏 25%)
+      LW = Math.ceil(vw / S); LH = Math.ceil(vh / S);
+      cv.width = LW; cv.height = LH;                       // 改尺寸会清空画布
+      sx = vw / LW; sy = vh / LH;
+      crt.style.setProperty('--s', sy + 'px');
+      // 球面玻璃的边缘会被压暗、四角被切掉，所以文字在离边缘稍远一点的地方反弹
+      mx = useGL ? Math.round(LW * .03) : 2;
+      my = useGL ? Math.round(LH * .05) : 2;
+      vx = LW * .03825; vy = LH * .03825;                  // 速度按画布尺寸缩放，路径与屏幕比例一致 (每秒约 3.825% 屏幕尺寸)
+
+      if (useGL) {
+        var scale = Math.min(window.devicePixelRatio || 1, 2);
+        scale = Math.min(scale, Math.sqrt(2.6e6 / (vw * vh)));   // 限制总像素数，手机上也能流畅
+        glcv.width = Math.round(vw * scale); glcv.height = Math.round(vh * scale);
+        gl.viewport(0, 0, glcv.width, glcv.height);
+        gl.uniform2f(uni.u_res, glcv.width, glcv.height);
+        gl.uniform2f(uni.u_tex_size, LW, LH);
+      }
+
+      if (px === undefined) { px = Math.random(); py = Math.random(); }
+      x = mx + px * Math.max(LW - tw - 2 * mx, 0);
+      y = my + py * Math.max(LH - th - 2 * my, 0);
+    }
+
+    // ================= 绘制与主循环 =================
+    function draw() {
+      ctx.globalCompositeOperation = 'source-over';
+      ctx.fillStyle = reduce ? 'rgb(' + BG + ')' : 'rgba(' + BG + ',.28)';   // 不完全擦除 = 荧光粉余辉
+      ctx.fillRect(0, 0, LW, LH);
+      ctx.imageSmoothingEnabled = false;                   // 点阵放大保持方块像素
+
+      var X = Math.round(x), Y = Math.round(y);            // 屏显文字按整像素移动
+      ctx.drawImage(spMain, X, Y, tw, th);
+      if (!useGL) {                                        // 备用画面：在画布里直接画 RGB 会聚偏差 (WebGL 版在着色器里做)
+        var cx = (X + tw / 2 - LW / 2) / (LW / 2), cy = (Y + th / 2 - LH / 2) / (LH / 2);
+        var d = Math.min(1, Math.sqrt(cx * cx + cy * cy) / 1.414);
+        var o = d < .5 ? 1 : 2;
+        ctx.globalCompositeOperation = 'lighter';
+        ctx.drawImage(spR, X - o, Y, tw, th);              // 红偏左
+        ctx.drawImage(spB, X + o, Y, tw, th);              // 蓝偏右
+      }
+
+      ctx.globalCompositeOperation = 'source-over';        // 屏显：右上角 AV 1
+      var ow = osdMask.width, om = Math.round(Math.min(LW, LH) * .08);
+      ctx.drawImage(osdShadow, LW - om - ow + 1, om + 1);
+      ctx.drawImage(osdMain, LW - om - ow, om);
+
+      if (useGL) {
+        gl.bindTexture(gl.TEXTURE_2D, glTex);
+        gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, cv);
+        var now = performance.now(), c = palette[ci];
+        if (!reduce) glitchStep(now);
+        gl.uniform1f(uni.u_time, now / 1000);
+        gl.uniform1f(uni.u_anim, reduce ? 0 : 1);
+        gl.uniform1f(uni.u_field, Math.floor(now / (1000 / 60)) % 2);   // 每秒 60 场，奇偶场交替
+        gl.uniform1f(uni.u_beam, (now * .06) % 1);                      // 用 JS 的双精度算，避免着色器里时间太大损失精度
+        gl.uniform2f(uni.u_bloom, (X + tw / 2) / LW, (Y + th / 2) / LH);
+        gl.uniform3f(uni.u_bloom_col, c[0] / 255, c[1] / 255, c[2] / 255);
+        gl.uniform1f(uni.u_bars, barsAlpha(now));
+        gl.uniform1f(uni.u_gtype, glitch.type);
+        gl.uniform1f(uni.u_gt, (now - glitch.start) / 1000);
+        gl.uniform1f(uni.u_gseed, glitch.seed);
+        var ja = now - jolt.at;
+        gl.uniform1f(uni.u_jolt, ja < 1000 ? jolt.amp * Math.exp(-ja / 140) : 0);
+        gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+      } else {
+        bloom.style.transform = 'translate(' + ((X + tw / 2) * sx) + 'px,' + ((Y + th / 2) * sy) + 'px)';
+      }
+    }
+
+    function corner() {
+      if (useGL) { barsAt = performance.now(); return; }
+      bars.classList.remove('on');
+      void bars.offsetWidth;                               // 重新触发动画
+      bars.classList.add('on');
+    }
+
+    function frame(t) {
+      var dt = Math.min((t - last) / 1000, .05);           // 切回标签页时不要瞬移
+      last = t;
+      x += dx * vx * dt; y += dy * vy * dt;
+      var hitX = false, hitY = false;
+      if (x <= mx) { x = mx; dx = 1; hitX = true; } else if (x >= LW - tw - mx) { x = LW - tw - mx; dx = -1; hitX = true; }
+      if (y <= my) { y = my; dy = 1; hitY = true; } else if (y >= LH - th - my) { y = LH - th - my; dy = -1; hitY = true; }
+      if (hitX || hitY) setColor(true);
+      if (hitX && hitY) corner();
+      draw();
+      requestAnimationFrame(frame);
+    }
+
+    // ================= 随机故障 =================
+    var glitch = { type: 0, start: 0, dur: 0, seed: 0 };   // type 为 0 表示没有故障
+    var jolt = { at: -1e9, amp: 0 };                       // 修复时"拍一下"
+    var GLITCH_INTERVAL_SCALE = 20;                      // 故障发生频率降为原来的二十分之一
+    var nextGlitchAt = performance.now() + (6000 + Math.random() * 6000) * GLITCH_INTERVAL_SCALE;
+
+    // 各种故障出现的权重 (频率)：数字越大越常出现，依次对应故障 1 到 6。
+    //   1 垂直不同步(滚屏)  2 垂直偏转故障(缩成一条线)  3 水平不同步(撕裂)  4 磁化色斑  5 信号丢失(雪花)  6 高压不稳(抖动)
+    // 想让某种故障不再出现，把它设成 0；全部设成同一个数就是等概率。
+    var GLITCH_WEIGHTS = [3, 1, 3, 2, 3, 2];
+
+    function pickGlitch() {
+      var total = 0, i;
+      for (i = 0; i < GLITCH_WEIGHTS.length; i++) total += GLITCH_WEIGHTS[i];
+      var r = Math.random() * total;
+      for (i = 0; i < GLITCH_WEIGHTS.length; i++) {
+        r -= GLITCH_WEIGHTS[i];
+        if (r < 0) return i + 1;
+      }
+      return GLITCH_WEIGHTS.length;
+    }
+
+    function repair(now, byUser) {
+      if (!glitch.type) return;
+      glitch.type = 0;
+      jolt.at = now; jolt.amp = byUser ? 1 : 0;            // 只有手动修复才播放拍屏动效
+      var cooldown = 9000 + Math.random() * 14000;
+      // 将故障持续时间也计入周期，保证相邻故障开始时间的间隔为原来的 20 倍。
+      nextGlitchAt = glitch.start + (now - glitch.start + cooldown) * GLITCH_INTERVAL_SCALE;
+    }
+
+    function glitchStep(now) {
+      if (!glitch.type && now >= nextGlitchAt) {
+        glitch.type = pickGlitch();
+        glitch.start = now;
+        glitch.dur = 2500 + Math.random() * 3500;
+        glitch.seed = Math.random();
+      } else if (glitch.type && now - glitch.start >= glitch.dur) {
+        repair(now, false);                                // 时间到了，自己恢复
+      }
+    }
+
+    // ================= 晃动鼠标 =================
+    // 450 毫秒内来回移动、路程够长 = 敲电视，立刻修复故障
+    var moves = [];
+    window.addEventListener('pointermove', function (e) {
+      var now = performance.now();
+      moves.push({ t: now, x: e.clientX, y: e.clientY });
+      while (moves.length && now - moves[0].t > 450) moves.shift();
+      if (moves.length < 5 || !glitch.type) return;
+      var path = 0, reversals = 0, lastDx = 0;
+      for (var i = 1; i < moves.length; i++) {
+        var dx = moves[i].x - moves[i - 1].x, dy = moves[i].y - moves[i - 1].y;
+        path += Math.abs(dx) + Math.abs(dy);
+        if (Math.abs(dx) > 3) { if (dx * lastDx < 0) reversals++; lastDx = dx; }
+      }
+      if (path > Math.min(window.innerWidth, window.innerHeight) * .35 && reversals >= 2) { repair(now, true); moves = []; }
+    }, { passive: true });
+
+    // ================= 不让网页被选中 =================
+    // 整页的文字和画面都不能被选中、拖拽 (CSS 里已经禁了，这里再兜底一层，比如 Ctrl+A、按住拖动)
+    window.addEventListener('selectstart', function (e) { e.preventDefault(); });
+    window.addEventListener('dragstart', function (e) { e.preventDefault(); });
+
+    // ================= 启动 =================
+    function center() { x = (LW - tw) / 2; y = (LH - th) / 2; draw(); }
+
+    fit();
+    setColor(false);
+    window.addEventListener('resize', function () { fit(); if (reduce) center(); });
+
+    if (reduce) {
+      // 减少动态效果：文字固定在屏幕中央，不移动、不换色、无拖尾、画面静止、没有故障
+      center();
+    } else {
+      requestAnimationFrame(function (t) { last = t; frame(t); });
+    }
+  })();
+</script>
+
+<!-- ======================== 自动恢复脚本 ======================== -->
+<script>
+  // 先让离线画面呈现，再探测服务；等待间隔按 1、2、4、8、16、20 秒回退。
+  // /offline 是手动预览入口，不轮询。
+  (function () {
+    if (location.pathname === '/offline') return;
+    var delay = 1000, maxDelay = 20000;
+
+    async function probe() {
+      var controller = new AbortController();
+      var timeout = setTimeout(function () { controller.abort(); }, 3000);
+      try {
+        var r = await fetch('/api/status', { cache: 'no-store', signal: controller.signal });
+        var ct = r.headers.get('content-type') || '';
+        if (r.ok && ct.indexOf('json') !== -1) {
+          await r.json();
+          // 短期一次性 Cookie 仅供下一次首页请求，Nginx 返回直播页时会清除。
+          document.cookie = 'owncast_ready=1; Path=/; Max-Age=15; Secure; SameSite=Lax';
+          if (document.cookie.split(';').some(function (item) { return item.trim() === 'owncast_ready=1'; })) {
+            location.reload();
+            return;
+          }
+        }
+      } catch (e) {
+        // 连接失败、超时或响应无效时，继续回退重试。
+      } finally {
+        clearTimeout(timeout);
+      }
+      setTimeout(probe, delay);
+      delay = Math.min(delay * 2, maxDelay);
+    }
+
+    // 双帧回调后排入任务，让首帧绘制先完成；首轮探测不额外等待。
+    requestAnimationFrame(function () {
+      requestAnimationFrame(function () { setTimeout(probe, 0); });
+    });
+  })();
+</script>
+
+<!-- ============================ 自定义脚本 ============================ -->
+<!-- 追加的 <script> 放在此处 -->
+</body>
+</html>
